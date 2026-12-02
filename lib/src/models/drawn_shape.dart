@@ -48,8 +48,8 @@ class DrawnShape {
     this.opacity = 1.0,
     this.polygonSides = 5,
     this.isLocked = false,
-  })  : texts = texts ?? {},
-        textPositions = textPositions ?? {};
+  }) : texts = texts ?? {},
+       textPositions = textPositions ?? {};
 
   /// Creates a deep copy of this shape.
   DrawnShape copy() {
@@ -134,6 +134,63 @@ class DrawnShape {
   /// The center of this shape's bounding box.
   Offset get center => bounds.center;
 
+  /// The axis-aligned area this shape actually covers on screen, taking
+  /// rotation, stroke width and text labels into account.
+  ///
+  /// Used for zoom-to-fit and content-cropped exports.
+  Rect get visualBounds {
+    Rect r;
+    if (type == ShapeType.text) {
+      r = Rect.fromPoints(start, start);
+    } else {
+      r = bounds;
+      if (rotation != 0) {
+        final c = Rect.fromPoints(start, end).center;
+        final cosR = math.cos(rotation), sinR = math.sin(rotation);
+        Offset rot(Offset p) {
+          final d = p - c;
+          return c + Offset(d.dx * cosR - d.dy * sinR, d.dx * sinR + d.dy * cosR);
+        }
+
+        final pts = [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft].map(rot).toList();
+        r = Rect.fromLTRB(
+          pts.map((p) => p.dx).reduce(math.min),
+          pts.map((p) => p.dy).reduce(math.min),
+          pts.map((p) => p.dx).reduce(math.max),
+          pts.map((p) => p.dy).reduce(math.max),
+        );
+      }
+      r = r.inflate(strokeWidth / 2 + (type == ShapeType.arrow ? 16 : 0));
+    }
+    for (final entry in texts.entries) {
+      final pos = textPositions[entry.key] ?? start;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: entry.value,
+          style: TextStyle(fontSize: fontSize, fontStyle: fontStyle, fontWeight: fontWeight),
+        ),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+      r = r.expandToInclude(Rect.fromLTWH(pos.dx, pos.dy, tp.width, tp.height));
+    }
+    if (type == ShapeType.dimension) {
+      final mid = Offset((start.dx + end.dx) / 2, (start.dy + end.dy) / 2);
+      r = r.expandToInclude(Rect.fromCenter(center: mid.translate(0, -10), width: 60, height: 20));
+    }
+    return r;
+  }
+
+  /// Moves every point of this shape (geometry, path points and text labels)
+  /// by [delta].
+  void translate(Offset delta) {
+    start += delta;
+    end += delta;
+    textPositions = textPositions.map((k, p) => MapEntry(k, p + delta));
+    if (pathPoints != null) {
+      pathPoints = pathPoints!.map((p) => p + delta).toList();
+    }
+  }
+
   /// Hit-test: does [point] lie within this shape?
   bool contains(Offset point) {
     if (type == ShapeType.text) {
@@ -185,10 +242,7 @@ class DrawnShape {
     final sinR = math.sin(-rotation);
     final cosR = math.cos(-rotation);
     final translated = point - shapeCenter;
-    final rotated = Offset(
-      translated.dx * cosR - translated.dy * sinR,
-      translated.dx * sinR + translated.dy * cosR,
-    );
+    final rotated = Offset(translated.dx * cosR - translated.dy * sinR, translated.dx * sinR + translated.dy * cosR);
     return shapeBounds.contains(rotated + shapeCenter);
   }
 
@@ -207,15 +261,24 @@ class DrawnShape {
   Offset getCornerOffset(ResizeHandle handle) {
     if (type == ShapeType.warp && pathPoints != null && pathPoints!.length >= 8) {
       switch (handle) {
-        case ResizeHandle.topLeft: return pathPoints![0];
-        case ResizeHandle.topCenter: return pathPoints![1];
-        case ResizeHandle.topRight: return pathPoints![2];
-        case ResizeHandle.rightCenter: return pathPoints![3];
-        case ResizeHandle.bottomRight: return pathPoints![4];
-        case ResizeHandle.bottomCenter: return pathPoints![5];
-        case ResizeHandle.bottomLeft: return pathPoints![6];
-        case ResizeHandle.leftCenter: return pathPoints![7];
-        default: return Offset.zero;
+        case ResizeHandle.topLeft:
+          return pathPoints![0];
+        case ResizeHandle.topCenter:
+          return pathPoints![1];
+        case ResizeHandle.topRight:
+          return pathPoints![2];
+        case ResizeHandle.rightCenter:
+          return pathPoints![3];
+        case ResizeHandle.bottomRight:
+          return pathPoints![4];
+        case ResizeHandle.bottomCenter:
+          return pathPoints![5];
+        case ResizeHandle.bottomLeft:
+          return pathPoints![6];
+        case ResizeHandle.leftCenter:
+          return pathPoints![7];
+        default:
+          return Offset.zero;
       }
     }
     switch (handle) {
@@ -268,17 +331,26 @@ class DrawnShape {
     return DrawnShape(
       Offset((json['start']['dx'] as num).toDouble(), (json['start']['dy'] as num).toDouble()),
       Offset((json['end']['dx'] as num).toDouble(), (json['end']['dy'] as num).toDouble()),
-      ShapeType.values.firstWhere((e) => e.name == json['type']),
+      ShapeType.values.byName(json['type'] as String),
       texts: (json['texts'] as Map?)?.map((k, v) => MapEntry(k.toString(), v.toString())) ?? {},
-      textPositions: (json['textPositions'] as Map?)?.map((k, v) => MapEntry(k.toString(), Offset((v['dx'] as num).toDouble(), (v['dy'] as num).toDouble()))) ?? {},
-      pathPoints: (json['pathPoints'] as List?)?.map((p) => Offset((p['dx'] as num).toDouble(), (p['dy'] as num).toDouble())).toList(),
+      textPositions:
+          (json['textPositions'] as Map?)?.map(
+            (k, v) => MapEntry(k.toString(), Offset((v['dx'] as num).toDouble(), (v['dy'] as num).toDouble())),
+          ) ??
+          {},
+      pathPoints: (json['pathPoints'] as List?)
+          ?.map((p) => Offset((p['dx'] as num).toDouble(), (p['dy'] as num).toDouble()))
+          .toList(),
       color: Color(json['color'] as int),
       strokeWidth: (json['strokeWidth'] as num).toDouble(),
-      mode: DrawMode.values.firstWhere((e) => e.name == json['mode']),
-      fontSize: (json['fontSize'] as num).toDouble(),
-      fontStyle: FontStyle.values[json['fontStyle'] as int],
-      fontWeight: FontWeight.values.firstWhere((w) => w.value == (json['fontWeight'] as int), orElse: () => FontWeight.normal),
-      rotation: (json['rotation'] as num).toDouble(),
+      mode: DrawMode.values.asNameMap()[json['mode']] ?? DrawMode.stroke,
+      fontSize: (json['fontSize'] as num?)?.toDouble() ?? 16.0,
+      fontStyle: FontStyle.values[(json['fontStyle'] as int?) ?? 0],
+      fontWeight: FontWeight.values.firstWhere(
+        (w) => w.value == (json['fontWeight'] as int?),
+        orElse: () => FontWeight.normal,
+      ),
+      rotation: (json['rotation'] as num?)?.toDouble() ?? 0.0,
       opacity: (json['opacity'] as num?)?.toDouble() ?? 1.0,
       polygonSides: (json['polygonSides'] as int?) ?? 5,
       isLocked: json['isLocked'] as bool? ?? false,

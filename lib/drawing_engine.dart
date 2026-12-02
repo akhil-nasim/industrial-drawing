@@ -33,6 +33,7 @@ library;
 export 'src/models/enums.dart';
 export 'src/models/drawn_shape.dart';
 export 'src/models/line_segment.dart';
+export 'src/models/drawing_theme.dart';
 
 // Controller
 export 'src/controllers/drawing_controller.dart';
@@ -40,6 +41,10 @@ export 'src/controllers/drawing_controller.dart';
 // Helpers
 export 'src/helpers/shape_recognition.dart';
 export 'src/helpers/snap_helpers.dart';
+export 'src/helpers/shape_geometry.dart';
+
+// Export
+export 'src/export/svg_exporter.dart';
 
 // Painter
 export 'src/painters/drawing_painter.dart';
