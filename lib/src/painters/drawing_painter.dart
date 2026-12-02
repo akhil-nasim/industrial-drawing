@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:icons_plus/icons_plus.dart';
 import '../controllers/drawing_controller.dart';
 import '../models/drawn_shape.dart';
 import '../models/enums.dart';
@@ -439,7 +438,7 @@ class DrawingPainter extends CustomPainter {
       canvas.drawPath(dashed, lockGlowPaint);
       canvas.drawPath(dashed, lockStrokePaint);
 
-      _drawIconOnCanvas(canvas, boundsCenter, Bootstrap.lock, 22, Colors.red);
+      _drawIconOnCanvas(canvas, boundsCenter, Icons.lock_rounded, 22, Colors.red);
 
       canvas.restore();
       return;
@@ -458,7 +457,7 @@ class DrawingPainter extends CustomPainter {
       for (int i = 0; i < 8; i++) {
         canvas.drawCircle(s.pathPoints![i], handleRadius, hPaint);
       }
-      _drawIconOnCanvas(canvas, boundsCenter, Bootstrap.arrows_move, 22, Colors.blue);
+      _drawIconOnCanvas(canvas, boundsCenter, Icons.open_with_rounded, 22, Colors.blue);
 
       if (s.texts.isNotEmpty) {
         s.texts.forEach((key, _) {
@@ -484,10 +483,10 @@ class DrawingPainter extends CustomPainter {
     for (final corner in [scaled.topLeft, scaled.topRight, scaled.bottomLeft, scaled.bottomRight]) {
       canvas.drawCircle(corner, handleRadius, hPaint);
       if (corner == scaled.bottomRight || corner == scaled.bottomLeft) {
-        _drawIconOnCanvas(canvas, corner, Bootstrap.arrows_angle_expand, 10, Colors.white);
+        _drawIconOnCanvas(canvas, corner, Icons.open_in_full_rounded, 10, Colors.white);
       }
     }
-    _drawIconOnCanvas(canvas, boundsCenter, Bootstrap.arrows_move, 22, Colors.blue);
+    _drawIconOnCanvas(canvas, boundsCenter, Icons.open_with_rounded, 22, Colors.blue);
 
     canvas.restore();
 
