@@ -1,15 +1,26 @@
 name: industrial_drawing_flutter
-description: A high-performance, production-ready vector drawing engine for Flutter. Designed for industrial applications and engineering tools.
-version: 1.0.6
+description: Zero-dependency CAD-style vector drawing engine for Flutter. Precision shape tools, real-world units, SVG/PNG export, blueprint themes, zoom, snapping and undo.
+version: 1.1.0
 homepage: https://github.com/akhilnasim1123/industrial-drawing
 repository: https://github.com/akhilnasim1123/industrial-drawing
+issue_tracker: https://github.com/akhilnasim1123/industrial-drawing/issues
+
+topics:
+  - drawing
+  - canvas
+  - cad
+  - svg
+  - whiteboard
 
 screenshots:
-  - description: 'Drawing canvas with various tools and customizable grid background.'
-    path: screenshots/screenshot1.jpg
-  - description: 'Selection properties panel to customize shape stroke, opacity, and geometry.'
-    path: screenshots/screenshot2.jpg
-
+  - description: 'Animated demo: drawing a bracket plate, switching themes and zooming.'
+    path: screenshots/demo.gif
+  - description: 'Example app on a tablet with the blueprint theme and the selection panel.'
+    path: screenshots/app_tablet.png
+  - description: 'The same drawing rendered with the light, dark and blueprint themes.'
+    path: screenshots/themes.png
+  - description: 'Example app on a phone.'
+    path: screenshots/app_phone.png
 
 environment:
   sdk: ^3.11.0
