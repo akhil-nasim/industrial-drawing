@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../export/svg_exporter.dart';
@@ -182,7 +182,7 @@ class DrawingController extends ChangeNotifier {
   // ── Tool State ──
   ShapeType _currentShape = ShapeType.freehand;
   Tool _currentTool = Tool.draw;
-  Color _strokeColor = Colors.black;
+  Color _strokeColor = const Color(0xFF000000);
   double _strokeWidth = 2.0;
   DrawMode _drawMode = DrawMode.stroke;
   InteractionMode _interactionMode = InteractionMode.smart;

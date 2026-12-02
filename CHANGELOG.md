@@ -31,6 +31,7 @@ accurate at any zoom level, and drawings can be exported as SVG.
 ### Changed
 * **Zero dependencies**: removed `icons_plus`, `google_fonts`, `flutter_colorpicker`, `path_provider`, `share_plus` and `cupertino_icons` from the package (the example app still uses some of them).
 * `exportAsPNG(pixelRatio:)` is now a `double` (int literals still work).
+* The core engine (controller, models, helpers, painter, `DrawingCanvas`) no longer imports the Material library, so it works in Cupertino or custom-design apps and is ready for Flutter 3.47's `material_ui` split. The optional toolbar/panel widgets still use Material.
 * `DrawingCanvas` is now a `StatefulWidget` and positions passed to `handlePan*`/`handleTapDown` are drawing coordinates.
 * `zoomIn` / `zoomOut` zoom by 20% around the viewport center.
 * Added a test suite (controller, viewport, serialization, export and widget tests).

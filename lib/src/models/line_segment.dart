@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 /// A simple line segment used to represent alignment guide lines
 /// when shapes are dragged near each other.
