@@ -174,14 +174,19 @@ class DrawingToolbar extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 200),
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-              color: isActive ? activeColor : Colors.white.withValues(alpha: 0.5),
+          // Merge with the inherited style so the app's font family is kept.
+          Builder(
+            builder: (context) => AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 200),
+              style: DefaultTextStyle.of(context).style.merge(
+                TextStyle(
+                  fontSize: 10,
+                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                  color: isActive ? activeColor : Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Text(label),
             ),
-            child: Text(label),
           ),
         ],
       ),

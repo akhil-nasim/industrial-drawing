@@ -47,3 +47,6 @@ app.*.map.json
 # Stray logs / pub dry-run output
 log.txt
 example/test_output*.txt
+
+# Intermediate animation frames
+marketing/frames/

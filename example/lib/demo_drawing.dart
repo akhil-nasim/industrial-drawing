@@ -10,8 +10,16 @@ import 'package:industrial_drawing_flutter/industrial_drawing_flutter.dart';
 /// [ink] is the line color (white for blueprint/dark themes, near-black for
 /// light), [accent] is used for dimensions and annotations.
 List<DrawnShape> buildDemoDrawing({Color ink = Colors.white, Color accent = const Color(0xFFFFD54F)}) {
-  DrawnShape s(ShapeType t, Offset a, Offset b,
-      {Color? color, double w = 2.2, DrawMode mode = DrawMode.stroke, int sides = 6, double opacity = 1}) {
+  DrawnShape s(
+    ShapeType t,
+    Offset a,
+    Offset b, {
+    Color? color,
+    double w = 2.2,
+    DrawMode mode = DrawMode.stroke,
+    int sides = 6,
+    double opacity = 1,
+  }) {
     return DrawnShape(a, b, t, color: color ?? ink, strokeWidth: w, mode: mode, polygonSides: sides, opacity: opacity);
   }
 
@@ -19,13 +27,17 @@ List<DrawnShape> buildDemoDrawing({Color ink = Colors.white, Color accent = cons
       s(ShapeType.circle, c - Offset(r, r), c + Offset(r, r), w: w, color: color);
 
   DrawnShape label(Offset at, String text, {double size = 14, FontWeight weight = FontWeight.w500, Color? color}) {
-    return DrawnShape(at, at, ShapeType.text,
-        color: color ?? ink,
-        strokeWidth: 1,
-        fontSize: size,
-        fontWeight: weight,
-        texts: {'Center': text},
-        textPositions: {'Center': at});
+    return DrawnShape(
+      at,
+      at,
+      ShapeType.text,
+      color: color ?? ink,
+      strokeWidth: 1,
+      fontSize: size,
+      fontWeight: weight,
+      texts: {'Center': text},
+      textPositions: {'Center': at},
+    );
   }
 
   return [
@@ -74,10 +86,12 @@ void loadDemoDrawing(DrawingController controller) {
   controller.saveStateForUndo();
   controller.drawnShapes
     ..clear()
-    ..addAll(buildDemoDrawing(
-      ink: dark ? Colors.white : const Color(0xFF1F2937),
-      accent: dark ? const Color(0xFFFFD54F) : const Color(0xFF2563EB),
-    ));
+    ..addAll(
+      buildDemoDrawing(
+        ink: dark ? Colors.white : const Color(0xFF1F2937),
+        accent: dark ? const Color(0xFFFFD54F) : const Color(0xFF2563EB),
+      ),
+    );
   controller.updateState();
   controller.zoomToFit();
 }
