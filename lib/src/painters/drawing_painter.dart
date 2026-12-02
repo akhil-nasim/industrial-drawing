@@ -1,12 +1,20 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import '../controllers/drawing_controller.dart';
 import '../helpers/shape_geometry.dart';
 import '../models/drawing_theme.dart';
 import '../models/drawn_shape.dart';
 import '../models/enums.dart';
 import '../models/line_segment.dart';
+
+// Material icon glyphs drawn on the canvas. Declared here (same values as
+// Icons.lock_rounded etc.) so the engine does not depend on the Material
+// library; the MaterialIcons font ships with any app using
+// `uses-material-design: true`.
+const IconData _iconLock = IconData(0xf889, fontFamily: 'MaterialIcons');
+const IconData _iconMove = IconData(0xf0035, fontFamily: 'MaterialIcons');
+const IconData _iconResize = IconData(0xf0032, fontFamily: 'MaterialIcons');
 
 /// Custom painter that renders all shapes, grid, selection indicators,
 /// measurement lines, and previews on the canvas.
@@ -379,7 +387,7 @@ class DrawingPainter extends CustomPainter {
       canvas.drawPath(dashed, lockGlowPaint);
       canvas.drawPath(dashed, lockStrokePaint);
 
-      _drawIconOnCanvas(canvas, boundsCenter, Icons.lock_rounded, 22, theme.lockedColor);
+      _drawIconOnCanvas(canvas, boundsCenter, _iconLock, 22, theme.lockedColor);
 
       canvas.restore();
       return;
@@ -401,7 +409,7 @@ class DrawingPainter extends CustomPainter {
       for (int i = 0; i < 8; i++) {
         canvas.drawCircle(s.pathPoints![i], handleRadius, hPaint);
       }
-      _drawIconOnCanvas(canvas, boundsCenter, Icons.open_with_rounded, 22, sel);
+      _drawIconOnCanvas(canvas, boundsCenter, _iconMove, 22, sel);
 
       if (s.texts.isNotEmpty) {
         s.texts.forEach((key, _) {
@@ -433,10 +441,10 @@ class DrawingPainter extends CustomPainter {
     for (final corner in [scaled.topLeft, scaled.topRight, scaled.bottomLeft, scaled.bottomRight]) {
       canvas.drawCircle(corner, handleRadius, hPaint);
       if (corner == scaled.bottomRight || corner == scaled.bottomLeft) {
-        _drawIconOnCanvas(canvas, corner, Icons.open_in_full_rounded, 10, Colors.white);
+        _drawIconOnCanvas(canvas, corner, _iconResize, 10, const Color(0xFFFFFFFF));
       }
     }
-    _drawIconOnCanvas(canvas, boundsCenter, Icons.open_with_rounded, 22, sel);
+    _drawIconOnCanvas(canvas, boundsCenter, _iconMove, 22, sel);
 
     canvas.restore();
 

@@ -1,4 +1,8 @@
 import 'dart:ui';
+// Flutter 3.47 moves Material into package:material_ui and deprecates this
+// import. It is kept so the package still supports current stable Flutter;
+// migrate once material_ui is available on stable.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../controllers/drawing_controller.dart';
 import '../models/enums.dart';

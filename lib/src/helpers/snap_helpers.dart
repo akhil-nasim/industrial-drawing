@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import '../models/drawn_shape.dart';
 
 /// Snap logic for aligning shapes to each other and grids.
