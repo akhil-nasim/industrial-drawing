@@ -45,11 +45,7 @@ class PropertyPanel extends StatelessWidget {
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
-            children: [
-              _colorCircle(controller.strokeColor, onPickColor),
-              const SizedBox(width: 12),
-              _modeToggle(),
-            ],
+            children: [_colorCircle(controller.strokeColor, onPickColor), const SizedBox(width: 12), _modeToggle()],
           ),
           const SizedBox(height: 12),
           _strokeSlider(
@@ -70,16 +66,20 @@ class PropertyPanel extends StatelessWidget {
         children: [
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEF4444).withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: const Color(0xFFEF4444).withValues(alpha: 0.15), shape: BoxShape.circle),
             child: const Icon(Icons.auto_fix_normal_rounded, color: Color(0xFFEF4444), size: 28),
           ),
           const SizedBox(height: 12),
-          const Text("Eraser Active", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
+          const Text(
+            "Eraser Active",
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+          ),
           const SizedBox(height: 4),
-          Text("Swipe over shapes\nto erase them.", textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.5))),
+          Text(
+            "Swipe over shapes\nto erase them.",
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.5)),
+          ),
         ],
       ),
     );
@@ -93,16 +93,20 @@ class PropertyPanel extends StatelessWidget {
         children: [
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE040FB).withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: const Color(0xFFE040FB).withValues(alpha: 0.15), shape: BoxShape.circle),
             child: const Icon(Icons.attractions_rounded, color: Color(0xFFE040FB), size: 28),
           ),
           const SizedBox(height: 12),
-          const Text("Magnet Active", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
+          const Text(
+            "Magnet Active",
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+          ),
           const SizedBox(height: 4),
-          Text("Drag over shapes to\nsculpt their vertices.", textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.5))),
+          Text(
+            "Drag over shapes to\nsculpt their vertices.",
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.5)),
+          ),
           const SizedBox(height: 16),
           _strokeSlider(
             value: controller.magnetRadius,
@@ -154,7 +158,10 @@ class PropertyPanel extends StatelessWidget {
             const SizedBox(height: 12),
             _strokeSlider(
               value: s.strokeWidth,
-              onChanged: (v) { s.strokeWidth = v; controller.updateState(); },
+              onChanged: (v) {
+                s.strokeWidth = v;
+                controller.updateState();
+              },
               label: "Stroke",
             ),
             const SizedBox(height: 8),
@@ -162,7 +169,10 @@ class PropertyPanel extends StatelessWidget {
               value: s.opacity,
               min: 0.1,
               max: 1.0,
-              onChanged: (v) { s.opacity = v; controller.updateState(); },
+              onChanged: (v) {
+                s.opacity = v;
+                controller.updateState();
+              },
               label: "Opacity",
               displayValue: "${(s.opacity * 100).toInt()}%",
             ),
@@ -172,7 +182,10 @@ class PropertyPanel extends StatelessWidget {
                 value: s.polygonSides.toDouble(),
                 min: 3,
                 max: 12,
-                onChanged: (v) { s.polygonSides = v.toInt(); controller.updateState(); },
+                onChanged: (v) {
+                  s.polygonSides = v.toInt();
+                  controller.updateState();
+                },
                 label: "Sides",
                 displayValue: s.polygonSides.toString(),
               ),
@@ -190,22 +203,29 @@ class PropertyPanel extends StatelessWidget {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: [
-                _actionBtn(
-                  s.isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
-                  () {
-                    controller.saveStateForUndo();
-                    s.isLocked = !s.isLocked;
-                    controller.updateState();
-                  },
-                  s.isLocked ? "Unlock" : "Lock",
-                ),
+                _actionBtn(s.isLocked ? Icons.lock_rounded : Icons.lock_open_rounded, () {
+                  controller.saveStateForUndo();
+                  s.isLocked = !s.isLocked;
+                  controller.updateState();
+                }, s.isLocked ? "Unlock" : "Lock"),
                 _actionBtn(Icons.copy_rounded, controller.duplicateSelectedShape, "Duplicate", isDisabled: s.isLocked),
                 _actionBtn(Icons.flip_rounded, controller.flipHorizontal, "Flip Horiz", isDisabled: s.isLocked),
-                _actionBtn(Icons.flip_rounded, controller.flipVertical, "Flip Vert", rotateIcon: true, isDisabled: s.isLocked),
+                _actionBtn(
+                  Icons.flip_rounded,
+                  controller.flipVertical,
+                  "Flip Vert",
+                  rotateIcon: true,
+                  isDisabled: s.isLocked,
+                ),
                 _actionBtn(Icons.flip_to_front_rounded, controller.layerUp, "Bring Forward", isDisabled: s.isLocked),
                 _actionBtn(Icons.flip_to_back_rounded, controller.layerDown, "Send Backward", isDisabled: s.isLocked),
                 _actionBtn(Icons.edit_note_rounded, onEditText ?? () {}, "Edit Attributes", isDisabled: s.isLocked),
-                _actionBtn(Icons.rotate_right_rounded, controller.rotateSelectedShape, "Rotate 45°", isDisabled: s.isLocked),
+                _actionBtn(
+                  Icons.rotate_right_rounded,
+                  controller.rotateSelectedShape,
+                  "Rotate 45°",
+                  isDisabled: s.isLocked,
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -219,10 +239,18 @@ class PropertyPanel extends StatelessWidget {
   Widget _geometryInputs(DrawnShape s) {
     final width = (s.end.dx - s.start.dx).abs();
     final height = (s.end.dy - s.start.dy).abs();
-    
+
     return Column(
       children: [
-        Text("GEOMETRY", style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 1.5, color: Colors.white.withValues(alpha: 0.4))),
+        Text(
+          "GEOMETRY",
+          style: TextStyle(
+            fontSize: 9,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1.5,
+            color: Colors.white.withValues(alpha: 0.4),
+          ),
+        ),
         const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -254,18 +282,25 @@ class PropertyPanel extends StatelessWidget {
       width: 60,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08), 
+        color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1))
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: Row(
         children: [
-          Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white.withValues(alpha: 0.5))),
+          Text(
+            label,
+            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white.withValues(alpha: 0.5)),
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: TextField(
               controller: TextEditingController(text: value)..selection = TextSelection.collapsed(offset: value.length),
-              decoration: const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.zero),
+              decoration: const InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
               style: const TextStyle(fontSize: 12, color: Colors.white, fontWeight: FontWeight.w600),
               keyboardType: TextInputType.number,
               onSubmitted: onChanged,
@@ -280,14 +315,15 @@ class PropertyPanel extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 36, height: 36,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 2.5),
           boxShadow: [
             BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 10, offset: const Offset(0, 4)),
-            BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 4, offset: const Offset(0, 2))
+            BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 4, offset: const Offset(0, 2)),
           ],
         ),
       ),
@@ -297,22 +333,37 @@ class PropertyPanel extends StatelessWidget {
   Widget _modeToggle() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08), 
+        color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1))
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          _miniBtn(icon: Icons.circle_outlined, isActive: controller.drawMode == DrawMode.stroke, onTap: () => controller.drawMode = DrawMode.stroke, tooltip: "Stroke Outline"),
+          _miniBtn(
+            icon: Icons.circle_outlined,
+            isActive: controller.drawMode == DrawMode.stroke,
+            onTap: () => controller.drawMode = DrawMode.stroke,
+            tooltip: "Stroke Outline",
+          ),
           const SizedBox(width: 4),
-          _miniBtn(icon: Icons.circle, isActive: controller.drawMode == DrawMode.fill, onTap: () => controller.drawMode = DrawMode.fill, tooltip: "Solid Fill"),
+          _miniBtn(
+            icon: Icons.circle,
+            isActive: controller.drawMode == DrawMode.fill,
+            onTap: () => controller.drawMode = DrawMode.fill,
+            tooltip: "Solid Fill",
+          ),
         ],
       ),
     );
   }
 
-  Widget _miniBtn({required IconData icon, required bool isActive, required VoidCallback onTap, required String tooltip}) {
+  Widget _miniBtn({
+    required IconData icon,
+    required bool isActive,
+    required VoidCallback onTap,
+    required String tooltip,
+  }) {
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -322,8 +373,8 @@ class PropertyPanel extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(8), 
-            child: Icon(icon, size: 18, color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.5))
+            padding: const EdgeInsets.all(8),
+            child: Icon(icon, size: 18, color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.5)),
           ),
         ),
       ),
@@ -346,8 +397,14 @@ class PropertyPanel extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(label, style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.6), fontWeight: FontWeight.bold)),
-              Text(displayValue ?? value.toInt().toString(), style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold)),
+              Text(
+                label,
+                style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.6), fontWeight: FontWeight.bold),
+              ),
+              Text(
+                displayValue ?? value.toInt().toString(),
+                style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -355,12 +412,12 @@ class PropertyPanel extends StatelessWidget {
             height: 24,
             child: SliderTheme(
               data: SliderThemeData(
-                trackHeight: 3, 
+                trackHeight: 3,
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
                 activeTrackColor: const Color(0xFF3B82F6),
                 inactiveTrackColor: Colors.white.withValues(alpha: 0.1),
                 thumbColor: Colors.white,
-                overlayColor: const Color(0xFF3B82F6).withValues(alpha: 0.2)
+                overlayColor: const Color(0xFF3B82F6).withValues(alpha: 0.2),
               ),
               child: Slider(value: value, min: min, max: max, onChanged: onChanged),
             ),
@@ -375,9 +432,9 @@ class PropertyPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08), 
+        color: Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1))
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -385,8 +442,7 @@ class PropertyPanel extends StatelessWidget {
           _modePill(InteractionMode.smart, Icons.auto_awesome_rounded, "Smart Mode"),
           _modePill(InteractionMode.move, Icons.open_with_rounded, "Force Move"),
           _modePill(InteractionMode.resize, Icons.aspect_ratio_rounded, "Force Resize"),
-          if (showWarp)
-            _modePill(InteractionMode.warp, Icons.transform_rounded, "Warp Mode"),
+          if (showWarp) _modePill(InteractionMode.warp, Icons.transform_rounded, "Warp Mode"),
         ],
       ),
     );
@@ -404,7 +460,7 @@ class PropertyPanel extends StatelessWidget {
           decoration: BoxDecoration(
             color: isActive ? const Color(0xFF3B82F6).withValues(alpha: 0.3) : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: isActive ? const Color(0xFF3B82F6).withValues(alpha: 0.5) : Colors.transparent)
+            border: Border.all(color: isActive ? const Color(0xFF3B82F6).withValues(alpha: 0.5) : Colors.transparent),
           ),
           child: Icon(icon, size: 16, color: isActive ? const Color(0xFF60A5FA) : Colors.white.withValues(alpha: 0.5)),
         ),
@@ -412,7 +468,13 @@ class PropertyPanel extends StatelessWidget {
     );
   }
 
-  Widget _actionBtn(IconData icon, VoidCallback onTap, String tooltip, {bool rotateIcon = false, bool isDisabled = false}) {
+  Widget _actionBtn(
+    IconData icon,
+    VoidCallback onTap,
+    String tooltip, {
+    bool rotateIcon = false,
+    bool isDisabled = false,
+  }) {
     return Tooltip(
       message: isDisabled ? "$tooltip (Locked)" : tooltip,
       child: Opacity(
@@ -426,7 +488,7 @@ class PropertyPanel extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(10),
               child: Transform.rotate(
-                angle: rotateIcon ? 1.5708 : 0, 
+                angle: rotateIcon ? 1.5708 : 0,
                 child: Icon(icon, size: 18, color: Colors.white.withValues(alpha: 0.8)),
               ),
             ),
@@ -457,7 +519,10 @@ class PropertyPanel extends StatelessWidget {
               children: [
                 Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFF87171)),
                 SizedBox(width: 8),
-                Text("Delete Shape", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFF87171))),
+                Text(
+                  "Delete Shape",
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFF87171)),
+                ),
               ],
             ),
           ),
@@ -468,8 +533,8 @@ class PropertyPanel extends StatelessWidget {
 
   Widget _thinDivider() {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12), 
-      child: Container(height: 1, width: double.infinity, color: Colors.white.withValues(alpha: 0.1))
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(height: 1, width: double.infinity, color: Colors.white.withValues(alpha: 0.1)),
     );
   }
 
@@ -486,7 +551,7 @@ class PropertyPanel extends StatelessWidget {
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1.5),
             boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 8))
+              BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 8)),
             ],
           ),
           child: Column(
@@ -498,7 +563,16 @@ class PropertyPanel extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
-                    child: Text(title, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2, color: Colors.white.withValues(alpha: 0.5)), overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                        color: Colors.white.withValues(alpha: 0.5),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   Material(
                     color: Colors.transparent,

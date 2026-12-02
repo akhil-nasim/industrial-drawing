@@ -33,9 +33,8 @@ class ShapeRecognizer {
     final center = Offset((minX + maxX) / 2, (minY + maxY) / 2);
     final avgRadius = (width + height) / 4;
     if (avgRadius > 10) {
-      final variance = simplified
-              .map((p) => math.pow((p - center).distance - avgRadius, 2))
-              .reduce((a, b) => a + b) /
+      final variance =
+          simplified.map((p) => math.pow((p - center).distance - avgRadius, 2)).reduce((a, b) => a + b) /
           simplified.length;
       final normalizedVariance = variance / (avgRadius * avgRadius);
       if (normalizedVariance < 0.2 && corners <= 5) return ShapeType.circle;
