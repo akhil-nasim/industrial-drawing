@@ -25,7 +25,9 @@ class SvgExporter {
     double padding = 16,
     Color? backgroundColor,
     String Function(double pixels)? formatLength,
+    String? fontFamily,
   }) {
+    final font = fontFamily == null ? 'sans-serif' : '${_escape(fontFamily)}, sans-serif';
     final fmt = formatLength ?? (d) => d.toStringAsFixed(1);
     final view = bounds ?? (contentBounds(shapes) ?? Rect.zero).inflate(padding);
     final w = _n(math.max(view.width, 1));
@@ -44,10 +46,10 @@ class SvgExporter {
 
     // Same z-order as the on-screen painter: non-text first, text on top.
     for (final s in shapes.where((s) => s.type != ShapeType.text)) {
-      _writeShape(sb, s, fmt);
+      _writeShape(sb, s, fmt, font);
     }
     for (final s in shapes.where((s) => s.type == ShapeType.text)) {
-      _writeShape(sb, s, fmt);
+      _writeShape(sb, s, fmt, font);
     }
     sb.writeln('</svg>');
     return sb.toString();
@@ -63,7 +65,7 @@ class SvgExporter {
     return result;
   }
 
-  static void _writeShape(StringBuffer sb, DrawnShape s, String Function(double) fmt) {
+  static void _writeShape(StringBuffer sb, DrawnShape s, String Function(double) fmt, String font) {
     final center = Rect.fromPoints(s.start, s.end).center;
     final deg = s.rotation * 180 / math.pi;
     final transform = deg.abs() > 1e-6 ? ' transform="rotate(${_n(deg)} ${_n(center.dx)} ${_n(center.dy)})"' : '';
@@ -98,16 +100,27 @@ class SvgExporter {
 
     if (s.type == ShapeType.dimension) {
       final mid = Offset((s.start.dx + s.end.dx) / 2, (s.start.dy + s.end.dy) / 2 - 16);
-      _text(sb, mid, fmt((s.end - s.start).distance), s.color, s.opacity, 11, FontStyle.normal, FontWeight.w500);
+      _text(sb, font, mid, fmt((s.end - s.start).distance), s.color, s.opacity, 11, FontStyle.normal, FontWeight.w500);
     }
     s.texts.forEach((key, label) {
-      _text(sb, s.textPositions[key] ?? s.start, label, s.color, s.opacity, s.fontSize, s.fontStyle, s.fontWeight);
+      _text(
+        sb,
+        font,
+        s.textPositions[key] ?? s.start,
+        label,
+        s.color,
+        s.opacity,
+        s.fontSize,
+        s.fontStyle,
+        s.fontWeight,
+      );
     });
     sb.writeln('  </g>');
   }
 
   static void _text(
     StringBuffer sb,
+    String font,
     Offset pos,
     String text,
     Color color,
@@ -119,7 +132,7 @@ class SvgExporter {
     if (text.isEmpty) return;
     sb.writeln(
       '    <text x="${_n(pos.dx)}" y="${_n(pos.dy)}" dominant-baseline="hanging" '
-      'font-family="sans-serif" font-size="${_n(fontSize)}" font-weight="${weight.value}"'
+      'font-family="$font" font-size="${_n(fontSize)}" font-weight="${weight.value}"'
       '${style == FontStyle.italic ? ' font-style="italic"' : ''} ${_paint('fill', color, opacity)}>${_escape(text)}</text>',
     );
   }

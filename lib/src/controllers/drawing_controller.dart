@@ -1480,6 +1480,7 @@ class DrawingController extends ChangeNotifier {
       padding: padding,
       backgroundColor: includeBackground ? _theme.backgroundColor : null,
       formatLength: config.formatLength,
+      fontFamily: _theme.fontFamily,
     );
   }
 

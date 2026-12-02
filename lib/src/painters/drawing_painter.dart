@@ -302,7 +302,13 @@ class DrawingPainter extends CustomPainter {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: color, fontSize: fontSize, fontStyle: fontStyle, fontWeight: fontWeight),
+        style: TextStyle(
+          color: color,
+          fontSize: fontSize,
+          fontStyle: fontStyle,
+          fontWeight: fontWeight,
+          fontFamily: theme.fontFamily,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

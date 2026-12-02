@@ -41,6 +41,10 @@ class DrawingTheme {
   /// Color of the eraser cursor.
   final Color eraserColor;
 
+  /// Font family for all text drawn on the canvas (text shapes, labels and
+  /// dimension values). Null uses the platform default font.
+  final String? fontFamily;
+
   /// Creates a theme. Defaults match [DrawingTheme.light].
   const DrawingTheme({
     this.backgroundColor = const Color(0xFFFFFFFF),
@@ -52,6 +56,7 @@ class DrawingTheme {
     this.guideColor = const Color(0xFFE040FB),
     this.measurementColor = const Color(0xFF2196F3),
     this.eraserColor = const Color(0xFFF44336),
+    this.fontFamily,
   });
 
   /// White paper with a light grey grid (default).
@@ -92,6 +97,7 @@ class DrawingTheme {
     Color? guideColor,
     Color? measurementColor,
     Color? eraserColor,
+    String? fontFamily,
   }) {
     return DrawingTheme(
       backgroundColor: backgroundColor ?? this.backgroundColor,
@@ -103,6 +109,7 @@ class DrawingTheme {
       guideColor: guideColor ?? this.guideColor,
       measurementColor: measurementColor ?? this.measurementColor,
       eraserColor: eraserColor ?? this.eraserColor,
+      fontFamily: fontFamily ?? this.fontFamily,
     );
   }
 
@@ -117,7 +124,8 @@ class DrawingTheme {
       other.lockedColor == lockedColor &&
       other.guideColor == guideColor &&
       other.measurementColor == measurementColor &&
-      other.eraserColor == eraserColor;
+      other.eraserColor == eraserColor &&
+      other.fontFamily == fontFamily;
 
   @override
   int get hashCode => Object.hash(
@@ -130,5 +138,6 @@ class DrawingTheme {
     guideColor,
     measurementColor,
     eraserColor,
+    fontFamily,
   );
 }
