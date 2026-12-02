@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:industrial_drawing_flutter/industrial_drawing_flutter.dart';
 
+import 'demo_drawing.dart';
+
 void main() {
   runApp(const IndustrialDrawingApp());
 }
@@ -46,7 +48,12 @@ class _DrawingScreenState extends State<DrawingScreen> {
     config: const DrawingConfig(
       maxUndoSteps: 80,
       enableSmoothing: true,
+      // 2 logical px = 1 mm, so measurements and dimensions read in mm.
+      pixelsPerUnit: 2,
+      unitLabel: 'mm',
+      unitDecimals: 1,
     ),
+    theme: DrawingTheme.blueprint,
   );
   final GlobalKey _canvasKey = GlobalKey();
   bool _loading = false;
@@ -58,6 +65,95 @@ class _DrawingScreenState extends State<DrawingScreen> {
     _controller.onSelectionChanged = (shape) {
       // Optional: analytics or logging
     };
+    _controller.strokeColor = Colors.white;
+    // Start with a sample drawing once the canvas has been laid out.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      loadDemoDrawing(_controller);
+      _controller.clearHistory();
+    });
+  }
+
+  void _setTheme(DrawingTheme theme) {
+    _controller.theme = theme;
+    final dark = theme.backgroundColor.computeLuminance() < 0.5;
+    _controller.strokeColor = dark ? Colors.white : Colors.black;
+  }
+
+  Future<void> _exportSvg() async {
+    if (_controller.drawnShapes.isEmpty) {
+      _showSnackBar("Canvas is empty!", isError: true);
+      return;
+    }
+    try {
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/drawing_${DateTime.now().millisecondsSinceEpoch}.svg');
+      await file.writeAsString(_controller.toSvg());
+      await Share.shareXFiles([XFile(file.path, mimeType: 'image/svg+xml')], text: 'Vector drawing (SVG)');
+    } catch (e) {
+      if (mounted) _showSnackBar("Error: $e", isError: true);
+    }
+  }
+
+  void _showShortcuts() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keyboard shortcuts'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final e in DrawingCanvas.shortcutsHelp.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    SizedBox(width: 190, child: Text(e.key, style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Expanded(child: Text(e.value)),
+                  ]),
+                ),
+            ],
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  Widget _moreMenu() {
+    return PopupMenuButton<String>(
+      tooltip: 'More',
+      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+      onSelected: (v) {
+        switch (v) {
+          case 'light': _setTheme(DrawingTheme.light);
+          case 'dark': _setTheme(DrawingTheme.dark);
+          case 'blueprint': _setTheme(DrawingTheme.blueprint);
+          case 'svg': _exportSvg();
+          case 'demo': loadDemoDrawing(_controller);
+          case 'fit': _controller.zoomToFit();
+          case 'viewer': _controller.readOnly = !_controller.readOnly;
+          case 'keys': _showShortcuts();
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'light', child: ListTile(leading: Icon(Icons.light_mode_rounded), title: Text('Light theme'))),
+        const PopupMenuItem(value: 'dark', child: ListTile(leading: Icon(Icons.dark_mode_rounded), title: Text('Dark theme'))),
+        const PopupMenuItem(value: 'blueprint', child: ListTile(leading: Icon(Icons.architecture_rounded), title: Text('Blueprint theme'))),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'svg', child: ListTile(leading: Icon(Icons.polyline_rounded), title: Text('Export SVG'))),
+        const PopupMenuItem(value: 'demo', child: ListTile(leading: Icon(Icons.auto_awesome_rounded), title: Text('Load demo drawing'))),
+        const PopupMenuItem(value: 'fit', child: ListTile(leading: Icon(Icons.fit_screen_rounded), title: Text('Zoom to fit'))),
+        PopupMenuItem(
+          value: 'viewer',
+          child: ListTile(
+            leading: Icon(_controller.readOnly ? Icons.edit_rounded : Icons.visibility_rounded),
+            title: Text(_controller.readOnly ? 'Exit viewer mode' : 'Viewer mode (read-only)'),
+          ),
+        ),
+        const PopupMenuItem(value: 'keys', child: ListTile(leading: Icon(Icons.keyboard_rounded), title: Text('Keyboard shortcuts'))),
+      ],
+    );
   }
 
   @override
@@ -258,6 +354,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
         final ts = DateTime.now().millisecondsSinceEpoch;
         await File('${dir.path}/drawing_$ts.png').writeAsBytes(pngBytes);
         await File('${dir.path}/drawing_$ts.json').writeAsString(_controller.toJson());
+        await File('${dir.path}/drawing_$ts.svg').writeAsString(_controller.toSvg());
         if (mounted) _showSnackBar("Drawing saved successfully! ✓");
       } catch (e) {
         if (mounted) _showSnackBar("Error: $e", isError: true);
@@ -359,7 +456,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
         body: Stack(
           children: [
             // 1) The main canvas spans the entire screen
-            DrawingCanvas(controller: _controller, canvasKey: _canvasKey),
+            DrawingCanvas(controller: _controller, canvasKey: _canvasKey, autofocus: true),
             
             // 2) UI Overlays
             SafeArea(
@@ -368,10 +465,11 @@ class _DrawingScreenState extends State<DrawingScreen> {
                 builder: (context, _) => Stack(
                   children: [
                     // Suggestions overlay mapping (Hold to draw)
+                    // (suggestionPosition is in drawing coordinates, so map it to the screen.)
                     if (_controller.suggestedShapes != null && _controller.suggestionPosition != null)
                       Positioned(
-                        top: _controller.suggestionPosition!.dy - 60,
-                        left: _controller.suggestionPosition!.dx - 80,
+                        top: _controller.worldToScreen(_controller.suggestionPosition!).dy - MediaQuery.paddingOf(context).top - 60,
+                        left: _controller.worldToScreen(_controller.suggestionPosition!).dx - 80,
                         child: _buildSuggestionBar(),
                       ),
 
@@ -434,6 +532,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
                         onSave: _handleSave,
                         onShare: _handleShare,
                         onClear: _handleClear,
+                        extraActions: [_moreMenu()],
                       ),
                     ),
                   ],
