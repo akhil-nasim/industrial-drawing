@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:icons_plus/icons_plus.dart';
 import '../controllers/drawing_controller.dart';
+import '../helpers/shape_geometry.dart';
+import '../models/drawing_theme.dart';
 import '../models/drawn_shape.dart';
 import '../models/enums.dart';
 import '../models/line_segment.dart';
@@ -39,6 +40,22 @@ class DrawingPainter extends CustomPainter {
   final bool isMagnetActive;
   final List<LineSegment> activeGuides;
 
+  /// Colors for background, grid and chrome.
+  final DrawingTheme theme;
+
+  /// Grid cell size in logical pixels.
+  final double gridSize;
+
+  /// Whether to draw selection boxes, guides, previews and tool cursors.
+  /// Disabled for exports.
+  final bool showChrome;
+
+  /// Whether to fill the visible area with [DrawingTheme.backgroundColor].
+  final bool paintBackground;
+
+  /// Formats the length label of dimension shapes.
+  final String Function(double pixels)? formatLength;
+
   DrawingPainter(
     this.shapes,
     this.start,
@@ -65,10 +82,22 @@ class DrawingPainter extends CustomPainter {
     this.magnetRadius = 50.0,
     this.isMagnetActive = false,
     this.activeGuides = const [],
+    this.theme = DrawingTheme.light,
+    this.gridSize = 20.0,
+    this.showChrome = true,
+    this.paintBackground = true,
+    this.formatLength,
   });
 
   /// Creates a painter directly from a [DrawingController].
-  factory DrawingPainter.fromController(DrawingController c, {bool showGrid = true}) {
+  ///
+  /// [showGrid] is combined with [DrawingController.showGrid].
+  factory DrawingPainter.fromController(
+    DrawingController c, {
+    bool showGrid = true,
+    bool showChrome = true,
+    DrawingTheme? theme,
+  }) {
     return DrawingPainter(
       c.drawnShapes,
       c.startPoint,
@@ -83,7 +112,7 @@ class DrawingPainter extends CustomPainter {
       c.measurementEnd,
       c.selectedShape,
       interactionMode: c.interactionMode,
-      showGrid: showGrid,
+      showGrid: showGrid && c.showGrid,
       isResizing: c.isResizing,
       canvasScale: c.canvasScale,
       canvasOffset: c.canvasOffset,
@@ -95,6 +124,10 @@ class DrawingPainter extends CustomPainter {
       magnetRadius: c.magnetRadius,
       isMagnetActive: c.isMagnetActive,
       activeGuides: c.activeGuides,
+      theme: theme ?? c.theme,
+      gridSize: c.config.gridSize,
+      showChrome: showChrome,
+      formatLength: c.config.formatLength,
     );
   }
 
@@ -107,10 +140,18 @@ class DrawingPainter extends CustomPainter {
     canvas.scale(canvasScale);
     canvas.translate(-center.dx, -center.dy);
 
-    // Background
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), Paint()..color = Colors.white);
+    // The region of the drawing that is visible on screen, so background
+    // and grid cover it no matter how far the user pans or zooms.
+    final visible = Rect.fromPoints(
+      (Offset.zero - canvasOffset - center) / canvasScale + center,
+      (Offset(size.width, size.height) - canvasOffset - center) / canvasScale + center,
+    );
 
-    if (showGrid) _drawGrid(canvas, size);
+    if (paintBackground) {
+      canvas.drawRect(visible, Paint()..color = theme.backgroundColor);
+    }
+
+    if (showGrid) _drawGrid(canvas, visible);
 
     // Non-text shapes first, then text on top
     for (final shape in shapes.where((s) => s.type != ShapeType.text)) {
@@ -120,55 +161,81 @@ class DrawingPainter extends CustomPainter {
       _drawShape(canvas, shape);
     }
 
-    // Preview shape while drawing
-    if (isDrawing && start != null && end != null && currentTool == Tool.draw && currentShape != ShapeType.freehand) {
-      _drawShape(canvas, DrawnShape(start!, end!, currentShape, color: color.withValues(alpha: 0.5), strokeWidth: strokeWidth, mode: mode));
-    }
+    if (showChrome) {
+      // Preview shape while drawing
+      if (isDrawing && start != null && end != null && currentTool == Tool.draw && currentShape != ShapeType.freehand) {
+        _drawShape(
+          canvas,
+          DrawnShape(
+            start!,
+            end!,
+            currentShape,
+            color: color.withValues(alpha: 0.5),
+            strokeWidth: strokeWidth,
+            mode: mode,
+          ),
+        );
+      }
 
-    // Measurement line
-    if (currentTool == Tool.measure && measurementStart != null && measurementEnd != null) {
-      _drawMeasurementLine(canvas);
-    }
+      // Measurement line
+      if (currentTool == Tool.measure && measurementStart != null && measurementEnd != null) {
+        _drawMeasurementLine(canvas);
+      }
 
-    // Selection indicator
-    if (selectedShape != null) _drawSelectionIndicator(canvas, selectedShape!);
+      // Selection indicator
+      if (selectedShape != null) _drawSelectionIndicator(canvas, selectedShape!);
 
-    // Eraser cursor
-    if (currentTool == Tool.eraser && eraserPosition != null) {
-      _drawEraserCursor(canvas);
-    }
+      // Eraser cursor
+      if (currentTool == Tool.eraser && eraserPosition != null) {
+        _drawEraserCursor(canvas);
+      }
 
-    // Magnet brush cursor
-    if (currentTool == Tool.magnet && magnetPosition != null) {
-      _drawMagnetCursor(canvas);
-    }
+      // Magnet brush cursor
+      if (currentTool == Tool.magnet && magnetPosition != null) {
+        _drawMagnetCursor(canvas);
+      }
 
-    // Alignment guides
-    if (activeGuides.isNotEmpty) {
-      _drawAlignmentGuides(canvas);
+      // Alignment guides
+      if (activeGuides.isNotEmpty) {
+        _drawAlignmentGuides(canvas);
+      }
     }
 
     canvas.restore();
   }
 
-  void _drawGrid(Canvas canvas, Size size) {
-    final gridPaint = Paint()..color = Colors.grey.shade300..strokeWidth = 0.5;
-    const double gridSize = 20.0;
-    for (double i = 0; i < size.width; i += gridSize) {
-      canvas.drawLine(Offset(i, 0), Offset(i, size.height), gridPaint);
+  void _drawGrid(Canvas canvas, Rect visible) {
+    // Skip minor lines when zoomed out so far they would turn into noise.
+    final step = gridSize * canvasScale < 4 ? gridSize * 5 : gridSize;
+    final minor = Paint()
+      ..color = theme.gridColor
+      ..strokeWidth = theme.gridStrokeWidth / canvasScale;
+    final major = Paint()
+      ..color = theme.majorGridColor ?? theme.gridColor
+      ..strokeWidth = theme.gridStrokeWidth * 1.6 / canvasScale;
+    final majorStep = gridSize * 5;
+    bool isMajor(double v) => ((v / majorStep).round() * majorStep - v).abs() < 0.001;
+
+    for (double x = (visible.left / step).floorToDouble() * step; x <= visible.right; x += step) {
+      canvas.drawLine(Offset(x, visible.top), Offset(x, visible.bottom), isMajor(x) ? major : minor);
     }
-    for (double i = 0; i < size.height; i += gridSize) {
-      canvas.drawLine(Offset(0, i), Offset(size.width, i), gridPaint);
+    for (double y = (visible.top / step).floorToDouble() * step; y <= visible.bottom; y += step) {
+      canvas.drawLine(Offset(visible.left, y), Offset(visible.right, y), isMajor(y) ? major : minor);
     }
   }
 
   void _drawShape(Canvas canvas, DrawnShape s) {
-    final paint = Paint()
-      ..color = s.color.withValues(alpha: s.opacity)
+    final c = s.color.withValues(alpha: s.color.a * s.opacity);
+    final stroke = Paint()
+      ..color = c
       ..strokeWidth = s.strokeWidth
-      ..style = s.mode == DrawMode.fill ? PaintingStyle.fill : PaintingStyle.stroke
+      ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
+    final fill = Paint()
+      ..color = c
+      ..style = PaintingStyle.fill;
+    final main = s.mode == DrawMode.fill ? fill : stroke;
 
     final shapeCenter = Rect.fromPoints(s.start, s.end).center;
     canvas.save();
@@ -176,209 +243,38 @@ class DrawingPainter extends CustomPainter {
     canvas.rotate(s.rotation);
     canvas.translate(-shapeCenter.dx, -shapeCenter.dy);
 
-    switch (s.type) {
-      case ShapeType.line:
-        canvas.drawLine(s.start, s.end, paint);
-        break;
-      case ShapeType.rectangle:
-        canvas.drawRect(Rect.fromPoints(s.start, s.end), paint);
-        break;
-      case ShapeType.circle:
-        final rect = Rect.fromPoints(s.start, s.end);
-        canvas.drawCircle(rect.center, rect.shortestSide / 2, paint);
-        break;
-      case ShapeType.triangle:
-        canvas.drawPath(Path()..moveTo(s.start.dx, s.end.dy)..lineTo(s.end.dx, s.end.dy)..lineTo((s.start.dx + s.end.dx) / 2, s.start.dy)..close(), paint);
-        break;
-      case ShapeType.freehand:
-        if (s.pathPoints != null && s.pathPoints!.length > 1) {
-          final path = Path()..moveTo(s.pathPoints!.first.dx, s.pathPoints!.first.dy);
-          for (var i = 1; i < s.pathPoints!.length; i++) {
-            path.lineTo(s.pathPoints![i].dx, s.pathPoints![i].dy);
-          }
-          canvas.drawPath(path, paint..style = PaintingStyle.stroke);
-        }
-        break;
-      case ShapeType.arrow:
-        _drawArrow(canvas, s, paint);
-        break;
-      case ShapeType.star:
-        _drawStar(canvas, s, paint);
-        break;
-      case ShapeType.polygon:
-        _drawPolygon(canvas, s, paint);
-        break;
-      case ShapeType.dimension:
-        _drawDimensionLine(canvas, s, paint);
-        break;
-      case ShapeType.lShape:
-        final path = Path()
-          ..moveTo(s.start.dx, s.start.dy)
-          ..lineTo(s.end.dx, s.start.dy)
-          ..lineTo(s.end.dx, s.start.dy + (s.end.dy - s.start.dy) * 0.3)
-          ..lineTo(s.start.dx + (s.end.dx - s.start.dx) * 0.3, s.start.dy + (s.end.dy - s.start.dy) * 0.3)
-          ..lineTo(s.start.dx + (s.end.dx - s.start.dx) * 0.3, s.end.dy)
-          ..lineTo(s.start.dx, s.end.dy)
-          ..close();
-        canvas.drawPath(path, paint);
-        break;
-      case ShapeType.tShape:
-        final w = s.end.dx - s.start.dx;
-        final t = w * 0.3;
-        final path = Path()
-          ..moveTo(s.start.dx, s.start.dy)
-          ..lineTo(s.end.dx, s.start.dy)
-          ..lineTo(s.end.dx, s.start.dy + t)
-          ..lineTo(s.start.dx + (w + t) / 2, s.start.dy + t)
-          ..lineTo(s.start.dx + (w + t) / 2, s.end.dy)
-          ..lineTo(s.start.dx + (w - t) / 2, s.end.dy)
-          ..lineTo(s.start.dx + (w - t) / 2, s.start.dy + t)
-          ..lineTo(s.start.dx, s.start.dy + t)
-          ..close();
-        canvas.drawPath(path, paint);
-        break;
-      case ShapeType.uShape:
-        final w = s.end.dx - s.start.dx;
-        final u = w * 0.25;
-        final path = Path()
-          ..moveTo(s.start.dx, s.start.dy)
-          ..lineTo(s.start.dx + u, s.start.dy)
-          ..lineTo(s.start.dx + u, s.end.dy - u)
-          ..lineTo(s.end.dx - u, s.end.dy - u)
-          ..lineTo(s.end.dx - u, s.start.dy)
-          ..lineTo(s.end.dx, s.start.dy)
-          ..lineTo(s.end.dx, s.end.dy)
-          ..lineTo(s.start.dx, s.end.dy)
-          ..close();
-        canvas.drawPath(path, paint);
-        break;
-      case ShapeType.boxShape:
-        final outer = Rect.fromPoints(s.start, s.end);
-        final thickness = (s.end.dx - s.start.dx).abs() * 0.2;
-        final path = Path()..addRect(outer)..addRect(outer.deflate(thickness))..fillType = PathFillType.evenOdd;
-        canvas.drawPath(path, paint);
-        break;
-      case ShapeType.rake:
-        final rect = Rect.fromPoints(s.start, s.end);
-        canvas.drawLine(rect.topLeft, rect.topRight, paint);
-        const teethCount = 6;
-        final step = rect.width / (teethCount - 1);
-        for (int i = 0; i < teethCount; i++) {
-          final x = rect.left + i * step;
-          canvas.drawLine(Offset(x, rect.top), Offset(x, rect.bottom), paint);
-        }
-        break;
-      case ShapeType.warp:
-        if (s.pathPoints != null && (s.pathPoints!.length == 4 || s.pathPoints!.length == 8)) {
-          final corners = s.pathPoints!.length == 8
-              ? [s.pathPoints![0], s.pathPoints![2], s.pathPoints![4], s.pathPoints![6]]
-              : s.pathPoints!;
-          final path = Path()
-            ..moveTo(corners[0].dx, corners[0].dy)
-            ..lineTo(corners[1].dx, corners[1].dy)
-            ..lineTo(corners[2].dx, corners[2].dy)
-            ..lineTo(corners[3].dx, corners[3].dy)
-            ..close();
-          canvas.drawPath(path, paint);
-        }
-        break;
-      case ShapeType.text:
-        s.texts.forEach((key, label) {
-          _drawText(canvas, s.textPositions[key] ?? s.start, label, s.color, s.fontSize, s.fontStyle, s.fontWeight);
-        });
-        break;
+    final circle = ShapeGeometry.circle(s);
+    if (circle != null) canvas.drawCircle(circle.$1, circle.$2, main);
+
+    final contours = ShapeGeometry.contours(s);
+    final inherit = contours.where((c) => c.fill == ContourFill.inherit);
+    if (inherit.isNotEmpty) canvas.drawPath(ShapeGeometry.toPath(inherit), main);
+    final never = contours.where((c) => c.fill == ContourFill.never);
+    if (never.isNotEmpty) canvas.drawPath(ShapeGeometry.toPath(never), stroke);
+    final always = contours.where((c) => c.fill == ContourFill.always);
+    if (always.isNotEmpty) canvas.drawPath(ShapeGeometry.toPath(always), fill);
+
+    if (s.type == ShapeType.dimension) {
+      final dist = (s.end - s.start).distance;
+      final mid = Offset((s.start.dx + s.end.dx) / 2, (s.start.dy + s.end.dy) / 2);
+      final label = formatLength?.call(dist) ?? dist.toStringAsFixed(1);
+      _drawText(canvas, Offset(mid.dx, mid.dy - 16), label, c, 11, FontStyle.normal, FontWeight.w500);
     }
 
-    // Attached text labels (non-text shapes)
-    if (s.type != ShapeType.text && s.texts.isNotEmpty) {
-      s.texts.forEach((key, label) {
-        _drawText(canvas, s.textPositions[key] ?? s.start, label, s.color, s.fontSize, s.fontStyle, s.fontWeight);
-      });
-    }
+    // Text content and attached labels
+    s.texts.forEach((key, label) {
+      _drawText(canvas, s.textPositions[key] ?? s.start, label, c, s.fontSize, s.fontStyle, s.fontWeight);
+    });
 
     canvas.restore();
   }
 
-  void _drawArrow(Canvas canvas, DrawnShape s, Paint paint) {
-    canvas.drawLine(s.start, s.end, paint);
-    // Arrowhead
-    final angle = math.atan2(s.end.dy - s.start.dy, s.end.dx - s.start.dx);
-    const headLength = 16.0;
-    const headAngle = 0.5;
-    final p1 = Offset(s.end.dx - headLength * math.cos(angle - headAngle), s.end.dy - headLength * math.sin(angle - headAngle));
-    final p2 = Offset(s.end.dx - headLength * math.cos(angle + headAngle), s.end.dy - headLength * math.sin(angle + headAngle));
-    final headPaint = Paint()..color = paint.color..style = PaintingStyle.fill;
-    canvas.drawPath(Path()..moveTo(s.end.dx, s.end.dy)..lineTo(p1.dx, p1.dy)..lineTo(p2.dx, p2.dy)..close(), headPaint);
-  }
-
-  void _drawStar(Canvas canvas, DrawnShape s, Paint paint) {
-    final rect = Rect.fromPoints(s.start, s.end);
-    final cx = rect.center.dx;
-    final cy = rect.center.dy;
-    final outerR = rect.shortestSide / 2;
-    final innerR = outerR * 0.4;
-    const spikes = 5;
-    final path = Path();
-    for (int i = 0; i < spikes * 2; i++) {
-      final r = (i % 2 == 0) ? outerR : innerR;
-      final a = (math.pi / spikes) * i - math.pi / 2;
-      final p = Offset(cx + r * math.cos(a), cy + r * math.sin(a));
-      if (i == 0) {
-        path.moveTo(p.dx, p.dy);
-      } else {
-        path.lineTo(p.dx, p.dy);
-      }
-    }
-    path.close();
-    canvas.drawPath(path, paint);
-  }
-
-  void _drawPolygon(Canvas canvas, DrawnShape s, Paint paint) {
-    final rect = Rect.fromPoints(s.start, s.end);
-    final cx = rect.center.dx;
-    final cy = rect.center.dy;
-    final r = rect.shortestSide / 2;
-    final sides = s.polygonSides.clamp(3, 12);
-    final path = Path();
-    for (int i = 0; i < sides; i++) {
-      final a = (2 * math.pi / sides) * i - math.pi / 2;
-      final p = Offset(cx + r * math.cos(a), cy + r * math.sin(a));
-      if (i == 0) {
-        path.moveTo(p.dx, p.dy);
-      } else {
-        path.lineTo(p.dx, p.dy);
-      }
-    }
-    path.close();
-    canvas.drawPath(path, paint);
-  }
-
-  void _drawDimensionLine(Canvas canvas, DrawnShape s, Paint paint) {
-    // Main line
-    canvas.drawLine(s.start, s.end, paint);
-
-    // End ticks
-    final angle = math.atan2(s.end.dy - s.start.dy, s.end.dx - s.start.dx);
-    final perp = angle + math.pi / 2;
-    const tickLen = 8.0;
-    final tickDx = tickLen * math.cos(perp);
-    final tickDy = tickLen * math.sin(perp);
-
-    canvas.drawLine(Offset(s.start.dx + tickDx, s.start.dy + tickDy), Offset(s.start.dx - tickDx, s.start.dy - tickDy), paint);
-    canvas.drawLine(Offset(s.end.dx + tickDx, s.end.dy + tickDy), Offset(s.end.dx - tickDx, s.end.dy - tickDy), paint);
-
-    // Distance label
-    final dist = (s.end - s.start).distance;
-    final mid = Offset((s.start.dx + s.end.dx) / 2, (s.start.dy + s.end.dy) / 2);
-    _drawText(canvas, Offset(mid.dx, mid.dy - 16), dist.toStringAsFixed(1), paint.color, 11, FontStyle.normal, FontWeight.w500);
-  }
-
   void _drawEraserCursor(Canvas canvas) {
     final cursorPaint = Paint()
-      ..color = Colors.red.withValues(alpha: 0.2)
+      ..color = theme.eraserColor.withValues(alpha: 0.2)
       ..style = PaintingStyle.fill;
     final borderPaint = Paint()
-      ..color = Colors.red.withValues(alpha: 0.5)
+      ..color = theme.eraserColor.withValues(alpha: 0.5)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
     canvas.drawCircle(eraserPosition!, eraserRadius, cursorPaint);
@@ -386,24 +282,53 @@ class DrawingPainter extends CustomPainter {
   }
 
   void _drawMeasurementLine(Canvas canvas) {
-    final p = Paint()..color = Colors.blue..strokeWidth = 2.0;
+    final p = Paint()
+      ..color = theme.measurementColor
+      ..strokeWidth = 2.0 / canvasScale;
     canvas.drawLine(measurementStart!, measurementEnd!, p);
     canvas.drawCircle(measurementStart!, 4, p);
     canvas.drawCircle(measurementEnd!, 4, p);
   }
 
-  void _drawText(Canvas canvas, Offset pos, String text, Color color, double fontSize, FontStyle fontStyle, FontWeight fontWeight) {
+  void _drawText(
+    Canvas canvas,
+    Offset pos,
+    String text,
+    Color color,
+    double fontSize,
+    FontStyle fontStyle,
+    FontWeight fontWeight,
+  ) {
     final tp = TextPainter(
-      text: TextSpan(text: text, style: TextStyle(color: color, fontSize: fontSize, fontStyle: fontStyle, fontWeight: fontWeight)),
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: fontSize,
+          fontStyle: fontStyle,
+          fontWeight: fontWeight,
+          fontFamily: theme.fontFamily,
+        ),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, pos);
   }
 
   void _drawSelectionIndicator(Canvas canvas, DrawnShape s) {
-    final strokePaint = Paint()..color = Colors.blue..strokeWidth = 1.5..style = PaintingStyle.stroke;
-    final glowPaint = Paint()..color = Colors.blue.withValues(alpha: 0.2)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)..style = PaintingStyle.stroke..strokeWidth = 3;
-    final hPaint = Paint()..color = Colors.blue..style = PaintingStyle.fill;
+    final sel = theme.selectionColor;
+    final strokePaint = Paint()
+      ..color = sel
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    final glowPaint = Paint()
+      ..color = sel.withValues(alpha: 0.2)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    final hPaint = Paint()
+      ..color = sel
+      ..style = PaintingStyle.fill;
 
     Rect bounds;
     if (s.type == ShapeType.freehand && s.pathPoints != null && s.pathPoints!.isNotEmpty) {
@@ -413,9 +338,17 @@ class DrawingPainter extends CustomPainter {
       double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
       s.texts.forEach((key, label) {
         final pos = s.textPositions[key] ?? s.start;
-        final tp = TextPainter(text: TextSpan(text: label, style: TextStyle(fontSize: s.fontSize)), textDirection: ui.TextDirection.ltr)..layout();
-        minX = math.min(minX, pos.dx); minY = math.min(minY, pos.dy);
-        maxX = math.max(maxX, pos.dx + tp.width); maxY = math.max(maxY, pos.dy + tp.height);
+        final tp = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(fontSize: s.fontSize),
+          ),
+          textDirection: ui.TextDirection.ltr,
+        )..layout();
+        minX = math.min(minX, pos.dx);
+        minY = math.min(minY, pos.dy);
+        maxX = math.max(maxX, pos.dx + tp.width);
+        maxY = math.max(maxY, pos.dy + tp.height);
       });
       bounds = Rect.fromLTRB(minX, minY, maxX, maxY);
     } else {
@@ -433,19 +366,29 @@ class DrawingPainter extends CustomPainter {
       canvas.rotate(s.rotation);
       canvas.translate(-boundsCenter.dx, -boundsCenter.dy);
 
-      final lockStrokePaint = Paint()..color = Colors.red..strokeWidth = 1.5..style = PaintingStyle.stroke;
-      final lockGlowPaint = Paint()..color = Colors.red.withValues(alpha: 0.2)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)..style = PaintingStyle.stroke..strokeWidth = 3;
+      final lockStrokePaint = Paint()
+        ..color = theme.lockedColor
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke;
+      final lockGlowPaint = Paint()
+        ..color = theme.lockedColor.withValues(alpha: 0.2)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3;
 
       canvas.drawPath(dashed, lockGlowPaint);
       canvas.drawPath(dashed, lockStrokePaint);
 
-      _drawIconOnCanvas(canvas, boundsCenter, Bootstrap.lock, 22, Colors.red);
+      _drawIconOnCanvas(canvas, boundsCenter, Icons.lock_rounded, 22, theme.lockedColor);
 
       canvas.restore();
       return;
     }
 
-    if (s.type == ShapeType.warp && s.pathPoints != null && s.pathPoints!.length >= 8 && interactionMode == InteractionMode.warp) {
+    if (s.type == ShapeType.warp &&
+        s.pathPoints != null &&
+        s.pathPoints!.length >= 8 &&
+        interactionMode == InteractionMode.warp) {
       final borderPath = Path()..moveTo(s.pathPoints![0].dx, s.pathPoints![0].dy);
       for (int i = 1; i < 8; i++) {
         borderPath.lineTo(s.pathPoints![i].dx, s.pathPoints![i].dy);
@@ -458,12 +401,18 @@ class DrawingPainter extends CustomPainter {
       for (int i = 0; i < 8; i++) {
         canvas.drawCircle(s.pathPoints![i], handleRadius, hPaint);
       }
-      _drawIconOnCanvas(canvas, boundsCenter, Bootstrap.arrows_move, 22, Colors.blue);
+      _drawIconOnCanvas(canvas, boundsCenter, Icons.open_with_rounded, 22, sel);
 
       if (s.texts.isNotEmpty) {
         s.texts.forEach((key, _) {
           final pos = s.textPositions[key] ?? s.start;
-          canvas.drawLine(boundsCenter, pos, Paint()..color = Colors.blue.withValues(alpha: 0.5)..strokeWidth = 1.5);
+          canvas.drawLine(
+            boundsCenter,
+            pos,
+            Paint()
+              ..color = sel.withValues(alpha: 0.5)
+              ..strokeWidth = 1.5,
+          );
           canvas.drawCircle(pos, handleRadius, hPaint);
         });
       }
@@ -484,17 +433,23 @@ class DrawingPainter extends CustomPainter {
     for (final corner in [scaled.topLeft, scaled.topRight, scaled.bottomLeft, scaled.bottomRight]) {
       canvas.drawCircle(corner, handleRadius, hPaint);
       if (corner == scaled.bottomRight || corner == scaled.bottomLeft) {
-        _drawIconOnCanvas(canvas, corner, Bootstrap.arrows_angle_expand, 10, Colors.white);
+        _drawIconOnCanvas(canvas, corner, Icons.open_in_full_rounded, 10, Colors.white);
       }
     }
-    _drawIconOnCanvas(canvas, boundsCenter, Bootstrap.arrows_move, 22, Colors.blue);
+    _drawIconOnCanvas(canvas, boundsCenter, Icons.open_with_rounded, 22, sel);
 
     canvas.restore();
 
     if (s.texts.isNotEmpty && s.type != ShapeType.text) {
       s.texts.forEach((key, _) {
         final pos = s.textPositions[key] ?? s.start;
-        canvas.drawLine(boundsCenter, pos, Paint()..color = Colors.blue.withValues(alpha: 0.5)..strokeWidth = 1.5);
+        canvas.drawLine(
+          boundsCenter,
+          pos,
+          Paint()
+            ..color = sel.withValues(alpha: 0.5)
+            ..strokeWidth = 1.5,
+        );
         canvas.drawCircle(pos, handleRadius, hPaint);
       });
     }
@@ -502,7 +457,10 @@ class DrawingPainter extends CustomPainter {
 
   void _drawIconOnCanvas(Canvas canvas, Offset center, IconData icon, double size, Color color) {
     final tp = TextPainter(
-      text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontSize: size, fontFamily: icon.fontFamily, package: icon.fontPackage, color: color)),
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(fontSize: size, fontFamily: icon.fontFamily, package: icon.fontPackage, color: color),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
@@ -540,27 +498,27 @@ class DrawingPainter extends CustomPainter {
   void _drawMagnetCursor(Canvas canvas) {
     // Outer glow
     final glowPaint = Paint()
-      ..color = const Color(0xFFE040FB).withValues(alpha: 0.12)
+      ..color = theme.guideColor.withValues(alpha: 0.12)
       ..style = PaintingStyle.fill
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
     canvas.drawCircle(magnetPosition!, magnetRadius, glowPaint);
 
     // Fill (subtle)
     final fillPaint = Paint()
-      ..color = const Color(0xFFE040FB).withValues(alpha: isMagnetActive ? 0.08 : 0.04)
+      ..color = theme.guideColor.withValues(alpha: isMagnetActive ? 0.08 : 0.04)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(magnetPosition!, magnetRadius, fillPaint);
 
     // Border ring
     final borderPaint = Paint()
-      ..color = const Color(0xFFE040FB).withValues(alpha: isMagnetActive ? 0.7 : 0.35)
+      ..color = theme.guideColor.withValues(alpha: isMagnetActive ? 0.7 : 0.35)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
     canvas.drawCircle(magnetPosition!, magnetRadius, borderPaint);
 
     // Center dot
     final centerPaint = Paint()
-      ..color = const Color(0xFFE040FB).withValues(alpha: 0.6)
+      ..color = theme.guideColor.withValues(alpha: 0.6)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(magnetPosition!, 3, centerPaint);
   }
@@ -570,14 +528,14 @@ class DrawingPainter extends CustomPainter {
       // Dashed magenta line
       final dashPath = _addDashedLine(guide.start, guide.end, 6, 4);
       final guidePaint = Paint()
-        ..color = const Color(0xFFE040FB).withValues(alpha: 0.7)
+        ..color = theme.guideColor.withValues(alpha: 0.7)
         ..strokeWidth = 1.0
         ..style = PaintingStyle.stroke;
       canvas.drawPath(dashPath, guidePaint);
 
       // Glow effect
       final glowPaint = Paint()
-        ..color = const Color(0xFFE040FB).withValues(alpha: 0.2)
+        ..color = theme.guideColor.withValues(alpha: 0.2)
         ..strokeWidth = 3.0
         ..style = PaintingStyle.stroke
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
@@ -597,6 +555,11 @@ class DrawingPainter extends CustomPainter {
       ..lineTo(center.dx, center.dy + size)
       ..lineTo(center.dx - size, center.dy)
       ..close();
-    canvas.drawPath(path, Paint()..color = const Color(0xFFE040FB).withValues(alpha: 0.8)..style = PaintingStyle.fill);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = theme.guideColor.withValues(alpha: 0.8)
+        ..style = PaintingStyle.fill,
+    );
   }
 }

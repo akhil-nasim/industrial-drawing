@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import '../export/svg_exporter.dart';
+import '../models/drawing_theme.dart';
 import '../models/drawn_shape.dart';
 import '../models/enums.dart';
 import '../models/line_segment.dart';
@@ -55,6 +57,23 @@ class DrawingConfig {
   /// Alignment guide snap threshold in logical pixels.
   final double alignmentGuideThreshold;
 
+  /// How many logical pixels make up one real-world unit.
+  ///
+  /// Drives the measurement tool and dimension labels. For example, with
+  /// `pixelsPerUnit: 4` and `unitLabel: 'mm'`, a 100 px line reads
+  /// `25.00 mm`.
+  final double pixelsPerUnit;
+
+  /// Unit suffix shown by the measurement tool and dimension labels.
+  final String unitLabel;
+
+  /// Number of decimals shown in measurements.
+  final int unitDecimals;
+
+  /// Distance in logical pixels that the selection moves per arrow-key press
+  /// (multiplied by 10 while Shift is held).
+  final double nudgeDistance;
+
   const DrawingConfig({
     this.maxUndoSteps = 50,
     this.snapThreshold = 5.0,
@@ -69,7 +88,18 @@ class DrawingConfig {
     this.magnetRadius = 50.0,
     this.magnetStrength = 0.4,
     this.alignmentGuideThreshold = 6.0,
-  });
+    this.pixelsPerUnit = 1.0,
+    this.unitLabel = 'mm',
+    this.unitDecimals = 2,
+    this.nudgeDistance = 1.0,
+  }) : assert(maxUndoSteps > 0),
+       assert(minScale > 0 && minScale <= maxScale),
+       assert(gridSize > 0),
+       assert(pixelsPerUnit > 0);
+
+  /// Converts a length in logical pixels to a formatted real-world string,
+  /// e.g. `12.50 mm`.
+  String formatLength(double pixels) => '${(pixels / pixelsPerUnit).toStringAsFixed(unitDecimals)} $unitLabel';
 }
 
 /// The core controller for the drawing engine.
@@ -87,7 +117,55 @@ class DrawingController extends ChangeNotifier {
   /// Engine configuration.
   final DrawingConfig config;
 
-  DrawingController({this.config = const DrawingConfig()});
+  /// Creates a controller.
+  ///
+  /// [theme] sets the initial [DrawingTheme]; [readOnly] starts the canvas
+  /// in viewer mode.
+  DrawingController({
+    this.config = const DrawingConfig(),
+    DrawingTheme theme = DrawingTheme.light,
+    bool readOnly = false,
+  }) : _theme = theme,
+       _readOnly = readOnly,
+       _magnetRadius = config.magnetRadius,
+       _magnetStrength = config.magnetStrength;
+
+  // ── Theme & modes ──
+  DrawingTheme _theme;
+
+  /// Visual theme of the canvas (background, grid, selection colors…).
+  DrawingTheme get theme => _theme;
+  set theme(DrawingTheme value) {
+    if (value == _theme) return;
+    _theme = value;
+    _notify();
+  }
+
+  bool _readOnly;
+
+  /// When true the canvas becomes a viewer: shapes cannot be created,
+  /// selected or edited, and single-finger drags pan the view.
+  bool get readOnly => _readOnly;
+  set readOnly(bool value) {
+    if (value == _readOnly) return;
+    _readOnly = value;
+    if (value && _selectedShape != null) {
+      _selectedShape = null;
+      onSelectionChanged?.call(null);
+    }
+    _notify();
+  }
+
+  bool _snapToGrid = false;
+
+  /// When true, new shapes and moved shapes snap to [DrawingConfig.gridSize].
+  bool get snapToGrid => _snapToGrid;
+  set snapToGrid(bool value) {
+    _snapToGrid = value;
+    _notify();
+  }
+
+  Offset _gridSnap(Offset p) => _snapToGrid ? SnapHelper.snapToGrid(p, config.gridSize) : p;
 
   // ── Shape State (encapsulated) ──
   final List<DrawnShape> _shapes = [];
@@ -110,22 +188,40 @@ class DrawingController extends ChangeNotifier {
   InteractionMode _interactionMode = InteractionMode.smart;
 
   ShapeType get currentShape => _currentShape;
-  set currentShape(ShapeType value) { _currentShape = value; notifyListeners(); }
+  set currentShape(ShapeType value) {
+    _currentShape = value;
+    notifyListeners();
+  }
 
   Tool get currentTool => _currentTool;
-  set currentTool(Tool value) { _currentTool = value; notifyListeners(); }
+  set currentTool(Tool value) {
+    _currentTool = value;
+    notifyListeners();
+  }
 
   Color get strokeColor => _strokeColor;
-  set strokeColor(Color value) { _strokeColor = value; notifyListeners(); }
+  set strokeColor(Color value) {
+    _strokeColor = value;
+    notifyListeners();
+  }
 
   double get strokeWidth => _strokeWidth;
-  set strokeWidth(double value) { _strokeWidth = value; notifyListeners(); }
+  set strokeWidth(double value) {
+    _strokeWidth = value;
+    notifyListeners();
+  }
 
   DrawMode get drawMode => _drawMode;
-  set drawMode(DrawMode value) { _drawMode = value; notifyListeners(); }
+  set drawMode(DrawMode value) {
+    _drawMode = value;
+    notifyListeners();
+  }
 
   InteractionMode get interactionMode => _interactionMode;
-  set interactionMode(InteractionMode value) { _interactionMode = value; notifyListeners(); }
+  set interactionMode(InteractionMode value) {
+    _interactionMode = value;
+    notifyListeners();
+  }
 
   // ── Drawing State ──
   bool _isDrawing = false;
@@ -143,7 +239,10 @@ class DrawingController extends ChangeNotifier {
   Offset? _textDragStartPoint;
 
   DrawnShape? get selectedShape => _selectedShape;
-  set selectedShape(DrawnShape? value) { _selectedShape = value; notifyListeners(); }
+  set selectedShape(DrawnShape? value) {
+    _selectedShape = value;
+    notifyListeners();
+  }
 
   // ── Resize State ──
   bool _isResizing = false;
@@ -164,6 +263,12 @@ class DrawingController extends ChangeNotifier {
   Offset? get measurementEnd => _measurementEnd;
   String get measurementValue => _measurementValue;
 
+  /// Current measurement length in real-world units (see
+  /// [DrawingConfig.pixelsPerUnit]), or null when not measuring.
+  double? get measurementDistance => _measurementStart == null || _measurementEnd == null
+      ? null
+      : (_measurementEnd! - _measurementStart!).distance / config.pixelsPerUnit;
+
   // ── Canvas Transform ──
   double _canvasScale = 1.0;
   Offset _canvasOffset = Offset.zero;
@@ -175,17 +280,75 @@ class DrawingController extends ChangeNotifier {
   }
 
   Offset get canvasOffset => _canvasOffset;
-  set canvasOffset(Offset value) { _canvasOffset = value; notifyListeners(); }
+  set canvasOffset(Offset value) {
+    _canvasOffset = value;
+    notifyListeners();
+  }
+
+  Size _viewportSize = Size.zero;
+
+  /// Size of the on-screen canvas, updated by [DrawingCanvas] on layout.
+  Size get viewportSize => _viewportSize;
+
+  /// Called by [DrawingCanvas] when its size changes. You only need this when
+  /// driving the controller without the bundled canvas widget.
+  void setViewportSize(Size size) => _viewportSize = size;
+
+  Offset get _viewportCenter => Offset(_viewportSize.width / 2, _viewportSize.height / 2);
+
+  /// Converts a point in widget (screen) coordinates to drawing coordinates,
+  /// accounting for the current pan and zoom.
+  Offset screenToWorld(Offset screen) {
+    final c = _viewportCenter;
+    return (screen - _canvasOffset - c) / _canvasScale + c;
+  }
+
+  /// Converts a point in drawing coordinates to widget (screen) coordinates.
+  /// Handy for positioning overlays (e.g. the suggestion popup) above shapes.
+  Offset worldToScreen(Offset world) {
+    final c = _viewportCenter;
+    return _canvasOffset + c + (world - c) * _canvasScale;
+  }
+
+  /// Zooms to [scale] while keeping the drawing point under the screen point
+  /// [focalPoint] fixed. [focalPoint] defaults to the viewport center.
+  void zoomTo(double scale, {Offset? focalPoint}) {
+    final f = focalPoint ?? _viewportCenter;
+    final anchor = screenToWorld(f);
+    _canvasScale = scale.clamp(config.minScale, config.maxScale);
+    _canvasOffset = f - _viewportCenter - (anchor - _viewportCenter) * _canvasScale;
+    _notify();
+  }
+
+  /// Pans and zooms so that every shape is visible, leaving [padding]
+  /// logical pixels around the content. Does nothing if the canvas is empty
+  /// or has not been laid out yet.
+  void zoomToFit({double padding = 40}) {
+    final content = SvgExporter.contentBounds(_shapes);
+    if (content == null || _viewportSize.isEmpty) return;
+    final availW = math.max(_viewportSize.width - padding * 2, 1.0);
+    final availH = math.max(_viewportSize.height - padding * 2, 1.0);
+    final scale = math.min(availW / math.max(content.width, 1), availH / math.max(content.height, 1));
+    _canvasScale = scale.clamp(config.minScale, config.maxScale);
+    _canvasOffset = -(content.center - _viewportCenter) * _canvasScale;
+    _notify();
+  }
 
   // ── UI Toggles ──
   bool _showGrid = true;
   bool _showPropertyPanel = true;
 
   bool get showGrid => _showGrid;
-  set showGrid(bool value) { _showGrid = value; notifyListeners(); }
+  set showGrid(bool value) {
+    _showGrid = value;
+    notifyListeners();
+  }
 
   bool get showPropertyPanel => _showPropertyPanel;
-  set showPropertyPanel(bool value) { _showPropertyPanel = value; notifyListeners(); }
+  set showPropertyPanel(bool value) {
+    _showPropertyPanel = value;
+    notifyListeners();
+  }
 
   // ── Snapping ──
   bool _hasSnapped = false;
@@ -207,18 +370,24 @@ class DrawingController extends ChangeNotifier {
   Offset? get eraserPosition => _eraserPosition;
 
   // ── Magnet Tool State ──
-  double _magnetRadius = 50.0;
-  double _magnetStrength = 0.4;
+  double _magnetRadius;
+  double _magnetStrength;
   Offset? _magnetPosition;
   bool _isMagnetActive = false;
 
   /// The radius of the magnet attraction brush (in logical pixels).
   double get magnetRadius => _magnetRadius;
-  set magnetRadius(double value) { _magnetRadius = value.clamp(10.0, 200.0); notifyListeners(); }
+  set magnetRadius(double value) {
+    _magnetRadius = value.clamp(10.0, 200.0);
+    notifyListeners();
+  }
 
   /// The strength of the magnet attraction (0.0 – 1.0).
   double get magnetStrength => _magnetStrength;
-  set magnetStrength(double value) { _magnetStrength = value.clamp(0.05, 1.0); notifyListeners(); }
+  set magnetStrength(double value) {
+    _magnetStrength = value.clamp(0.05, 1.0);
+    notifyListeners();
+  }
 
   /// The current cursor position of the magnet tool (null when not active).
   Offset? get magnetPosition => _magnetPosition;
@@ -264,22 +433,46 @@ class DrawingController extends ChangeNotifier {
   int get undoCount => _undoStack.length;
   int get redoCount => _redoStack.length;
 
-  /// Stores the current shapes for undo. Call before mutations.
-  void saveStateForUndo() {
-    _undoStack.add(_shapes.map((s) => s.clone()).toList());
-    _redoStack.clear();
+  // Snapshot taken at the start of a select-gesture; only pushed onto the
+  // undo stack once the gesture actually mutates something.
+  List<DrawnShape>? _pendingSnapshot;
+  bool _eraserSnapshotTaken = false;
 
-    // Enforce max stack size
+  void _beginPendingSnapshot() => _pendingSnapshot = _shapes.map((s) => s.clone()).toList();
+
+  void _commitPendingSnapshot() {
+    final snap = _pendingSnapshot;
+    if (snap == null) return;
+    _pendingSnapshot = null;
+    _pushUndo(snap);
+  }
+
+  void _pushUndo(List<DrawnShape> snapshot) {
+    _undoStack.add(snapshot);
+    _redoStack.clear();
     while (_undoStack.length > config.maxUndoSteps) {
       _undoStack.removeAt(0);
     }
   }
 
+  /// Clears the undo and redo history (e.g. after loading a saved file).
+  void clearHistory() {
+    _undoStack.clear();
+    _redoStack.clear();
+    _pendingSnapshot = null;
+    _notify();
+  }
+
+  /// Stores the current shapes for undo. Call before mutations.
+  void saveStateForUndo() => _pushUndo(_shapes.map((s) => s.clone()).toList());
+
   /// Undoes the last action.
   void undo() {
     if (!canUndo) return;
     _redoStack.add(_shapes.map((s) => s.clone()).toList());
-    _shapes..clear()..addAll(_undoStack.removeLast());
+    _shapes
+      ..clear()
+      ..addAll(_undoStack.removeLast());
     _selectedShape = null;
     onSelectionChanged?.call(null);
     _notify();
@@ -289,7 +482,9 @@ class DrawingController extends ChangeNotifier {
   void redo() {
     if (!canRedo) return;
     _undoStack.add(_shapes.map((s) => s.clone()).toList());
-    _shapes..clear()..addAll(_redoStack.removeLast());
+    _shapes
+      ..clear()
+      ..addAll(_redoStack.removeLast());
     _selectedShape = null;
     onSelectionChanged?.call(null);
     _notify();
@@ -340,14 +535,7 @@ class DrawingController extends ChangeNotifier {
   void duplicateSelectedShape() {
     if (_selectedShape == null || _selectedShape!.isLocked) return;
     saveStateForUndo();
-    final clone = _selectedShape!.clone();
-    const offset = Offset(20, 20);
-    clone.start += offset;
-    clone.end += offset;
-    clone.textPositions = clone.textPositions.map((k, p) => MapEntry(k, p + offset));
-    if (clone.pathPoints != null) {
-      clone.pathPoints = clone.pathPoints!.map((p) => p + offset).toList();
-    }
+    final clone = _selectedShape!.clone()..translate(const Offset(20, 20));
     _shapes.add(clone);
     _selectedShape = clone;
     onSelectionChanged?.call(clone);
@@ -359,6 +547,101 @@ class DrawingController extends ChangeNotifier {
     if (_selectedShape == null || _selectedShape!.isLocked) return;
     saveStateForUndo();
     _selectedShape!.rotation += math.pi / 4;
+    _notify();
+  }
+
+  // ════════════════ CLIPBOARD & EDITING ════════════════
+
+  DrawnShape? _clipboard;
+  int _pasteCount = 0;
+
+  /// Whether [paste] has something to paste.
+  bool get canPaste => _clipboard != null;
+
+  /// Copies the selected shape to the internal clipboard.
+  void copySelected() {
+    if (_selectedShape == null) return;
+    _clipboard = _selectedShape!.clone()..isLocked = false;
+    _pasteCount = 0;
+    _notify();
+  }
+
+  /// Copies the selected shape and deletes it.
+  void cutSelected() {
+    if (_selectedShape == null || _selectedShape!.isLocked) return;
+    copySelected();
+    deleteSelectedShape();
+  }
+
+  /// Pastes the clipboard shape, offset so repeated pastes cascade, and
+  /// selects it.
+  void paste() {
+    if (_clipboard == null || _readOnly) return;
+    saveStateForUndo();
+    _pasteCount++;
+    final shape = _clipboard!.clone()..translate(Offset(20.0 * _pasteCount, 20.0 * _pasteCount));
+    _shapes.add(shape);
+    _selectedShape = shape;
+    onShapeAdded?.call(shape);
+    onSelectionChanged?.call(shape);
+    _notify();
+  }
+
+  /// Moves the selected shape by [delta] (one undo step per call).
+  void nudgeSelected(Offset delta) {
+    if (_selectedShape == null || _selectedShape!.isLocked) return;
+    saveStateForUndo();
+    _selectedShape!.translate(delta);
+    _notify();
+  }
+
+  /// Locks or unlocks the selected shape.
+  void toggleLockSelected() {
+    if (_selectedShape == null) return;
+    saveStateForUndo();
+    _selectedShape!.isLocked = !_selectedShape!.isLocked;
+    _notify();
+  }
+
+  /// Moves the selected shape above all others.
+  void bringToFront() {
+    if (_selectedShape == null || _selectedShape!.isLocked) return;
+    saveStateForUndo();
+    _shapes
+      ..remove(_selectedShape)
+      ..add(_selectedShape!);
+    _notify();
+  }
+
+  /// Moves the selected shape below all others.
+  void sendToBack() {
+    if (_selectedShape == null || _selectedShape!.isLocked) return;
+    saveStateForUndo();
+    _shapes
+      ..remove(_selectedShape)
+      ..insert(0, _selectedShape!);
+    _notify();
+  }
+
+  /// Clears the selection.
+  void deselect() {
+    if (_selectedShape == null) return;
+    _selectedShape = null;
+    _selectedTextKey = null;
+    onSelectionChanged?.call(null);
+    _notify();
+  }
+
+  /// Cancels whatever is in progress: an open shape suggestion, the
+  /// measurement readout, or the current selection.
+  void cancel() {
+    _suggestedShapes = null;
+    _suggestionPosition = null;
+    _measurementValue = '';
+    _lastLineEndPoint = null;
+    _selectedShape = null;
+    _selectedTextKey = null;
+    onSelectionChanged?.call(null);
     _notify();
   }
 
@@ -430,7 +713,14 @@ class DrawingController extends ChangeNotifier {
   void acceptSuggestion(ShapeType type) {
     if (_shapes.isEmpty) return;
     final lastShape = _shapes.last;
-    final newShape = DrawnShape(lastShape.start, lastShape.end, type, color: lastShape.color, strokeWidth: lastShape.strokeWidth, mode: lastShape.mode);
+    final newShape = DrawnShape(
+      lastShape.start,
+      lastShape.end,
+      type,
+      color: lastShape.color,
+      strokeWidth: lastShape.strokeWidth,
+      mode: lastShape.mode,
+    );
     if (lastShape.pathPoints != null && lastShape.pathPoints!.isNotEmpty) {
       double minX = double.infinity, minY = double.infinity;
       double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
@@ -462,11 +752,23 @@ class DrawingController extends ChangeNotifier {
   }
 
   // ════════════════ GESTURE HANDLERS ════════════════
+  //
+  // All positions passed to the handle* methods are in drawing (world)
+  // coordinates. [DrawingCanvas] converts pointer positions with
+  // [screenToWorld] before calling them.
+
+  // Move-with-grid-snap bookkeeping.
+  Offset? _moveAnchor;
+  Offset? _moveOriginTopLeft;
 
   /// Called when a pan gesture starts.
   void handlePanStart(Offset pos) {
+    if (_readOnly) return;
+
     // Eraser tool
     if (_currentTool == Tool.eraser) {
+      _eraserSnapshotTaken = false;
+      _eraserPosition = pos;
       _eraseAtPoint(pos);
       return;
     }
@@ -481,62 +783,37 @@ class DrawingController extends ChangeNotifier {
       return;
     }
 
-    if (_currentTool == Tool.select) {
-      DrawnShape? lockedShape;
-      for (final s in _shapes) {
-        if (s.isLocked) {
-          lockedShape = s;
-          break;
-        }
-      }
+    if (_currentTool == Tool.pan) return;
 
-      if (lockedShape != null) {
-        // Only check text positions for the locked shape
-        for (final entry in lockedShape.textPositions.entries) {
-          if ((entry.value - pos).distance <= 35) {
-            _selectedShape = lockedShape;
+    if (_currentTool == Tool.select) {
+      _beginPendingSnapshot();
+
+      // Text label dragging (allowed on locked shapes too, so labels can be
+      // tidied on a locked template).
+      final sel = _selectedShape;
+      if (sel != null && sel.textPositions.isNotEmpty) {
+        final reach = sel.isLocked ? 35.0 : 50.0;
+        for (final entry in sel.textPositions.entries) {
+          if ((entry.value - pos).distance <= reach) {
             _selectedTextKey = entry.key;
             _textDragStartPoint = pos;
-            _notify();
             return;
-          }
-        }
-      } else {
-        // Text label dragging
-        if (_selectedShape != null && _selectedShape!.textPositions.isNotEmpty) {
-          for (final entry in _selectedShape!.textPositions.entries) {
-            if ((entry.value - pos).distance <= 50) {
-              _selectedTextKey = entry.key;
-              _textDragStartPoint = pos;
-              return;
-            }
           }
         }
       }
 
       // Resize handles
-      if (_selectedShape != null && !_selectedShape!.isLocked && _interactionMode != InteractionMode.move) {
-        for (final handle in ResizeHandle.values) {
-          if (handle == ResizeHandle.none) continue;
-          final corner = _selectedShape!.getCornerOffset(handle);
-          if ((corner - pos).distance <= config.handleRadius + 15) {
-            _activeHandle = handle;
-            _isResizing = true;
-            _resizeStartPoint = pos;
-            _initialResizeShape = _selectedShape!.copy();
-            _notify();
-            return;
-          }
-        }
-      }
+      if (_tryGrabHandle(pos)) return;
+
       // Select shape
       final shape = _getShapeAtPoint(pos);
       if (shape != null) {
         _selectedShape = shape;
         _selectionStartPoint = pos;
+        _moveAnchor = pos;
+        _moveOriginTopLeft = shape.bounds.topLeft;
         onSelectionChanged?.call(shape);
-        saveStateForUndo();
-      } else {
+      } else if (_selectedShape != null) {
         _selectedShape = null;
         onSelectionChanged?.call(null);
       }
@@ -546,9 +823,9 @@ class DrawingController extends ChangeNotifier {
 
     // Line chaining
     if (_currentTool == Tool.draw && _currentShape == ShapeType.line && _lastLineEndPoint != null) {
-      _startPoint = (pos - _lastLineEndPoint!).distance < 20.0 ? _lastLineEndPoint : pos;
+      _startPoint = (pos - _lastLineEndPoint!).distance < 20.0 ? _lastLineEndPoint : _gridSnap(pos);
     } else {
-      _startPoint = pos;
+      _startPoint = _currentShape == ShapeType.freehand ? pos : _gridSnap(pos);
     }
 
     // Freehand
@@ -558,7 +835,17 @@ class DrawingController extends ChangeNotifier {
         _suggestedShapes = null;
         _suggestionPosition = null;
       }
-      _shapes.add(DrawnShape(pos, pos, ShapeType.freehand, pathPoints: [pos], color: _strokeColor, strokeWidth: _strokeWidth, mode: _drawMode));
+      _shapes.add(
+        DrawnShape(
+          pos,
+          pos,
+          ShapeType.freehand,
+          pathPoints: [pos],
+          color: _strokeColor,
+          strokeWidth: _strokeWidth,
+          mode: _drawMode,
+        ),
+      );
       _isDrawing = true;
       _startHoldTimer(pos);
     } else {
@@ -567,14 +854,40 @@ class DrawingController extends ChangeNotifier {
       if (_currentTool == Tool.measure) {
         _measurementStart = _startPoint;
         _measurementEnd = _startPoint;
-        _measurementValue = '0.00 mm';
+        _measurementValue = config.formatLength(0);
       }
     }
     _notify();
   }
 
-  /// Called when a pan gesture updates.
+  bool _tryGrabHandle(Offset pos) {
+    final sel = _selectedShape;
+    if (sel == null || sel.isLocked || _interactionMode == InteractionMode.move) return false;
+    for (final handle in ResizeHandle.values) {
+      if (handle == ResizeHandle.none) continue;
+      final corner = sel.getCornerOffset(handle);
+      if ((corner - pos).distance <= config.handleRadius + 15) {
+        _activeHandle = handle;
+        _isResizing = true;
+        _resizeStartPoint = pos;
+        _initialResizeShape = sel.copy();
+        _notify();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Called when a pan gesture updates. [delta] is the pointer movement in
+  /// screen pixels (used by the pan tool).
   void handlePanUpdate(Offset pos, Offset delta) {
+    // Pan tool (and read-only viewer drags)
+    if (_currentTool == Tool.pan || _readOnly) {
+      _canvasOffset += delta;
+      _notify();
+      return;
+    }
+
     // Eraser tool
     if (_currentTool == Tool.eraser) {
       _eraserPosition = pos;
@@ -590,79 +903,69 @@ class DrawingController extends ChangeNotifier {
       return;
     }
 
-    // Pan tool
-    if (_currentTool == Tool.pan) {
-      _canvasOffset += delta;
-      _notify();
-      return;
-    }
-
     // Text dragging
     if (_selectedTextKey != null && _selectedShape != null && _textDragStartPoint != null) {
-      _selectedShape!.textPositions[_selectedTextKey!] = _selectedShape!.textPositions[_selectedTextKey!]! + (pos - _textDragStartPoint!);
+      _commitPendingSnapshot();
+      _selectedShape!.textPositions[_selectedTextKey!] =
+          _selectedShape!.textPositions[_selectedTextKey!]! + (pos - _textDragStartPoint!);
       _textDragStartPoint = pos;
       _notify();
       return;
     }
 
     // Resize handle fallback check
-    if (_currentTool == Tool.select && _selectedShape != null && !_selectedShape!.isLocked && !_isResizing && _interactionMode != InteractionMode.move) {
-      for (final handle in ResizeHandle.values) {
-        if (handle == ResizeHandle.none) continue;
-        final corner = _selectedShape!.getCornerOffset(handle);
-        if ((corner - pos).distance <= config.handleRadius + 15) {
-          _activeHandle = handle;
-          _isResizing = true;
-          _resizeStartPoint = pos;
-          _initialResizeShape = _selectedShape!.copy();
-          _notify();
-          return;
-        }
-      }
-    }
+    if (_currentTool == Tool.select && !_isResizing && _tryGrabHandle(pos)) return;
 
     if (_isResizing) {
+      _commitPendingSnapshot();
       _resizeSelectedShape(pos);
       return;
     }
 
     // Moving shapes
-    if (_currentTool == Tool.select && _selectedShape != null && !_selectedShape!.isLocked && _selectionStartPoint != null) {
-      if (_interactionMode == InteractionMode.resize && !_isResizing) return;
+    if (_currentTool == Tool.select &&
+        _selectedShape != null &&
+        !_selectedShape!.isLocked &&
+        _selectionStartPoint != null) {
+      if (_interactionMode == InteractionMode.resize) return;
+      _commitPendingSnapshot();
 
-      final moveDelta = pos - _selectionStartPoint!;
-      final candidateStart = _selectedShape!.start + moveDelta;
-      final candidateEnd = _selectedShape!.end + moveDelta;
-      
-      Offset offsetToApply = moveDelta;
-
-      if (_isSnappingEnabled) {
-        final snapOffset = SnapHelper.getSnapPoint(candidateStart, candidateEnd, _selectedShape!, _shapes, config.snapThreshold);
-        if (snapOffset != null) {
-          if (_hasSnapped) {
-            if ((pos - (_snapStartPosition ?? pos)).distance > config.detachThreshold) {
-              _hasSnapped = false;
-              _snapStartPosition = null;
+      Offset offsetToApply;
+      if (_snapToGrid && _moveAnchor != null && _moveOriginTopLeft != null) {
+        final target = _gridSnap(_moveOriginTopLeft! + (pos - _moveAnchor!));
+        offsetToApply = target - _selectedShape!.bounds.topLeft;
+      } else {
+        final moveDelta = pos - _selectionStartPoint!;
+        offsetToApply = moveDelta;
+        if (_isSnappingEnabled) {
+          final snapOffset = SnapHelper.getSnapPoint(
+            _selectedShape!.start + moveDelta,
+            _selectedShape!.end + moveDelta,
+            _selectedShape!,
+            _shapes,
+            config.snapThreshold,
+          );
+          if (snapOffset != null) {
+            if (_hasSnapped) {
+              if ((pos - (_snapStartPosition ?? pos)).distance > config.detachThreshold) {
+                _hasSnapped = false;
+                _snapStartPosition = null;
+              } else {
+                offsetToApply = snapOffset;
+              }
             } else {
               offsetToApply = snapOffset;
+              _snapStartPosition = pos;
+              _hasSnapped = true;
             }
           } else {
-            offsetToApply = snapOffset;
-            _snapStartPosition = pos;
-            _hasSnapped = true;
+            _hasSnapped = false;
+            _snapStartPosition = null;
           }
-        } else {
-          _hasSnapped = false;
-          _snapStartPosition = null;
         }
       }
 
-      _selectedShape!.start += offsetToApply;
-      _selectedShape!.end += offsetToApply;
-      _selectedShape!.textPositions = _selectedShape!.textPositions.map((k, p) => MapEntry(k, p + offsetToApply));
-      if (_selectedShape!.pathPoints != null) {
-        _selectedShape!.pathPoints = _selectedShape!.pathPoints!.map((p) => p + offsetToApply).toList();
-      }
+      _selectedShape!.translate(offsetToApply);
       _selectionStartPoint = pos;
 
       // Compute alignment guides
@@ -673,15 +976,14 @@ class DrawingController extends ChangeNotifier {
     }
 
     // Drawing / Measurement
-    if (_currentTool == Tool.measure) {
+    if (_currentTool == Tool.measure && _measurementStart != null) {
       _measurementEnd = pos;
-      final dist = (_measurementEnd! - _measurementStart!).distance;
-      _measurementValue = "${dist.toStringAsFixed(2)} mm";
+      _measurementValue = config.formatLength((_measurementEnd! - _measurementStart!).distance);
     }
 
     if (_currentTool == Tool.draw) {
       if (!_isDrawing && _currentShape == ShapeType.line) {
-        Offset sPoint = pos;
+        Offset sPoint = _gridSnap(pos);
         if (_isSnappingEnabled) {
           final snap = SnapHelper.getClosestSnapPoint(pos, _shapes, _selectedShape);
           if (snap != null) sPoint = snap;
@@ -689,13 +991,20 @@ class DrawingController extends ChangeNotifier {
         _startPoint = sPoint;
         _isDrawing = true;
       }
-      _endPoint = pos;
-      if (_isSnappingEnabled) {
-        final snapEnd = SnapHelper.getClosestSnapPoint(_endPoint!, _shapes, _selectedShape);
-        if (snapEnd != null) _endPoint = snapEnd;
+      if (_currentShape == ShapeType.freehand) {
+        _endPoint = pos;
+      } else {
+        _endPoint = _gridSnap(pos);
+        if (_isSnappingEnabled) {
+          final snapEnd = SnapHelper.getClosestSnapPoint(pos, _shapes, _selectedShape);
+          if (snapEnd != null) _endPoint = snapEnd;
+        }
       }
 
-      if (_currentShape == ShapeType.freehand && _isDrawing && _shapes.isNotEmpty && _shapes.last.type == ShapeType.freehand) {
+      if (_currentShape == ShapeType.freehand &&
+          _isDrawing &&
+          _shapes.isNotEmpty &&
+          _shapes.last.type == ShapeType.freehand) {
         _shapes.last.pathPoints!.add(_endPoint!);
         _startHoldTimer(pos);
       }
@@ -707,6 +1016,10 @@ class DrawingController extends ChangeNotifier {
   void handlePanEnd() {
     _holdTimer?.cancel();
     _eraserPosition = null;
+    _eraserSnapshotTaken = false;
+    _pendingSnapshot = null;
+    _moveAnchor = null;
+    _moveOriginTopLeft = null;
 
     // End magnet interaction
     if (_currentTool == Tool.magnet) {
@@ -726,14 +1039,23 @@ class DrawingController extends ChangeNotifier {
     // Clear alignment guides on release
     _activeGuides = [];
 
-    if (_currentTool == Tool.select || _currentTool == Tool.eraser) {
+    if (_currentTool == Tool.select || _currentTool == Tool.eraser || _currentTool == Tool.pan || _readOnly) {
       _selectionStartPoint = null;
+      _selectedTextKey = null;
+      _textDragStartPoint = null;
       _notify();
       return;
     }
 
-    if (_isDrawing && _currentTool == Tool.draw && _currentShape != ShapeType.freehand) {
-      final shape = DrawnShape(_startPoint!, _endPoint ?? _startPoint!, _currentShape, color: _strokeColor, strokeWidth: _strokeWidth, mode: _drawMode);
+    if (_isDrawing && _currentTool == Tool.draw && _currentShape != ShapeType.freehand && _startPoint != null) {
+      final shape = DrawnShape(
+        _startPoint!,
+        _endPoint ?? _startPoint!,
+        _currentShape,
+        color: _strokeColor,
+        strokeWidth: _strokeWidth,
+        mode: _drawMode,
+      );
       _initTextPositions(shape);
       _shapes.add(shape);
       onShapeAdded?.call(shape);
@@ -750,6 +1072,7 @@ class DrawingController extends ChangeNotifier {
         if (config.enableSmoothing && points.length > 2) {
           _shapes.last.pathPoints = ShapeRecognizer.smoothFreehandPath(points);
         }
+        onShapeAdded?.call(_shapes.last);
       }
     }
 
@@ -765,78 +1088,75 @@ class DrawingController extends ChangeNotifier {
 
   /// Called on tap down events.
   void handleTapDown(Offset pos) {
+    if (_readOnly) return;
     if (_currentTool == Tool.draw && _currentShape == ShapeType.text) {
       onTextInputRequested?.call(pos);
     }
     if (_currentTool == Tool.eraser) {
+      _eraserSnapshotTaken = false;
       _eraseAtPoint(pos);
+      _eraserSnapshotTaken = false;
       return;
     }
     if (_currentTool == Tool.select) {
       _selectedTextKey = null;
       final shape = _getShapeAtPoint(pos);
-      if (shape != null) {
+      if (shape != _selectedShape) {
         _selectedShape = shape;
-        _selectionStartPoint = pos;
         onSelectionChanged?.call(shape);
-        saveStateForUndo();
-      } else {
-        _selectedShape = null;
-        _selectedTextKey = null;
-        onSelectionChanged?.call(null);
       }
+      _selectionStartPoint = shape == null ? null : pos;
       _notify();
     }
   }
 
-  /// Called on long-press start.
+  /// Called on long-press start: switches to the select tool and selects the
+  /// shape under the finger (if any).
   void handleLongPressStart(Offset pos) {
+    if (_readOnly) return;
     final shape = _getShapeAtPoint(pos);
-    if (shape != null) {
-      _currentTool = Tool.select;
-      _selectedShape = shape;
-      _isResizing = false;
-      _selectionStartPoint = pos;
-      onSelectionChanged?.call(shape);
-    } else {
-      _currentTool = Tool.select;
-      _selectedShape = null;
-      onSelectionChanged?.call(null);
-    }
+    _currentTool = Tool.select;
+    _selectedShape = shape;
+    _isResizing = false;
+    _selectionStartPoint = shape == null ? null : pos;
+    onSelectionChanged?.call(shape);
     _notify();
   }
 
-  /// Handles pinch-to-zoom gestures.
+  /// Updates hover-only state (eraser / magnet cursor preview) for mouse and
+  /// stylus input. [pos] is in drawing coordinates; pass null when the
+  /// pointer leaves the canvas.
+  void handleHover(Offset? pos) {
+    if (_currentTool == Tool.eraser) {
+      _eraserPosition = pos;
+      _notify();
+    } else if (_currentTool == Tool.magnet && !_isMagnetActive) {
+      _magnetPosition = pos;
+      _notify();
+    }
+  }
+
+  /// Zooms by an incremental [scale] factor around [focalPoint] (in screen
+  /// coordinates). Used for pinch-to-zoom and mouse-wheel zoom.
   void handleScaleUpdate(double scale, Offset focalPoint) {
-    _canvasScale = (_canvasScale * scale).clamp(config.minScale, config.maxScale);
-    _notify();
+    zoomTo(_canvasScale * scale, focalPoint: focalPoint);
   }
 
   // ════════════════ INTERNAL HELPERS ════════════════
 
   DrawnShape? _getShapeAtPoint(Offset point) {
-    DrawnShape? lockedShape;
-    for (final s in _shapes) {
-      if (s.isLocked) {
-        lockedShape = s;
-        break;
-      }
-    }
-
-    if (lockedShape != null) {
-      if (lockedShape.contains(point)) return lockedShape;
-      return null;
-    }
-
     for (var i = _shapes.length - 1; i >= 0; i--) {
       if (_shapes[i].contains(point)) return _shapes[i];
     }
     return null;
   }
 
+  /// Returns the top-most shape at [point] (drawing coordinates), or null.
+  DrawnShape? shapeAt(Offset point) => _getShapeAtPoint(point);
+
   void _eraseAtPoint(Offset pos) {
-    saveStateForUndo();
-    _shapes.removeWhere((shape) {
+    bool hit(DrawnShape shape) {
+      if (shape.isLocked) return false;
       if (shape.type == ShapeType.freehand && shape.pathPoints != null) {
         for (final p in shape.pathPoints!) {
           if ((p - pos).distance <= config.eraserRadius) return true;
@@ -844,15 +1164,37 @@ class DrawingController extends ChangeNotifier {
         return false;
       }
       return shape.contains(pos);
-    });
+    }
+
+    if (!_shapes.any(hit)) {
+      _notify();
+      return;
+    }
+    // One undo step per eraser stroke, not one per pointer move.
+    if (!_eraserSnapshotTaken) {
+      saveStateForUndo();
+      _eraserSnapshotTaken = true;
+    }
+    _shapes.removeWhere(hit);
+    if (_selectedShape != null && !_shapes.contains(_selectedShape)) {
+      _selectedShape = null;
+      onSelectionChanged?.call(null);
+    }
     _notify();
   }
 
   void _resizeSelectedShape(Offset currentPos) {
-    if (_selectedShape == null || _selectedShape!.isLocked || _initialResizeShape == null || _resizeStartPoint == null) return;
+    if (_selectedShape == null ||
+        _selectedShape!.isLocked ||
+        _initialResizeShape == null ||
+        _resizeStartPoint == null) {
+      return;
+    }
     final delta = currentPos - _resizeStartPoint!;
 
-    if (_selectedShape!.type == ShapeType.warp && _selectedShape!.pathPoints != null && _interactionMode == InteractionMode.warp) {
+    if (_selectedShape!.type == ShapeType.warp &&
+        _selectedShape!.pathPoints != null &&
+        _interactionMode == InteractionMode.warp) {
       int pointIndex = -1;
       switch (_activeHandle) {
         case ResizeHandle.topLeft:
@@ -888,15 +1230,12 @@ class DrawingController extends ChangeNotifier {
         final rotation = _selectedShape!.rotation;
         final cosR = math.cos(-rotation);
         final sinR = math.sin(-rotation);
-        final unrotatedDelta = Offset(
-          delta.dx * cosR - delta.dy * sinR,
-          delta.dx * sinR + delta.dy * cosR,
-        );
+        final unrotatedDelta = Offset(delta.dx * cosR - delta.dy * sinR, delta.dx * sinR + delta.dy * cosR);
 
         if (pointIndex % 2 == 0) {
           // Corner warp (0, 2, 4, 6)
           final h = (initialPoints[6].dy - initialPoints[0].dy).abs();
-          
+
           if (pointIndex == 0) {
             final newY = initialPoints[0].dy + unrotatedDelta.dy;
             _selectedShape!.pathPoints![0] = Offset(initialPoints[0].dx, newY);
@@ -953,17 +1292,19 @@ class DrawingController extends ChangeNotifier {
       return;
     }
 
-    if (_selectedShape!.type == ShapeType.warp && _selectedShape!.pathPoints != null && _interactionMode != InteractionMode.warp) {
+    if (_selectedShape!.type == ShapeType.warp &&
+        _selectedShape!.pathPoints != null &&
+        _interactionMode != InteractionMode.warp) {
       final originalRect = Rect.fromPoints(_initialResizeShape!.start, _initialResizeShape!.end);
       final newEnd = _initialResizeShape!.end + delta;
       final newRect = Rect.fromPoints(_initialResizeShape!.start, newEnd);
-      
+
       final scaleX = originalRect.width > 0.01 ? newRect.width / originalRect.width : 1.0;
       final scaleY = originalRect.height > 0.01 ? newRect.height / originalRect.height : 1.0;
-      
+
       _selectedShape!.start = newRect.topLeft;
       _selectedShape!.end = newRect.bottomRight;
-      
+
       _selectedShape!.pathPoints = _initialResizeShape!.pathPoints!.map((p) {
         final relX = p.dx - originalRect.left;
         final relY = p.dy - originalRect.top;
@@ -1015,10 +1356,19 @@ class DrawingController extends ChangeNotifier {
     final cy = (shape.start.dy + shape.end.dy) / 2;
     switch (shape.type) {
       case ShapeType.rectangle:
-        shape.textPositions = {"Top": Offset(cx, shape.start.dy), "Right": Offset(shape.end.dx, cy), "Bottom": Offset(cx, shape.end.dy), "Left": Offset(shape.start.dx, cy)};
+        shape.textPositions = {
+          "Top": Offset(cx, shape.start.dy),
+          "Right": Offset(shape.end.dx, cy),
+          "Bottom": Offset(cx, shape.end.dy),
+          "Left": Offset(shape.start.dx, cy),
+        };
         break;
       case ShapeType.triangle:
-        shape.textPositions = {"Top": Offset(cx, shape.start.dy), "Left": Offset(shape.start.dx, shape.end.dy), "Right": Offset(shape.end.dx, shape.end.dy)};
+        shape.textPositions = {
+          "Top": Offset(cx, shape.start.dy),
+          "Left": Offset(shape.start.dx, shape.end.dy),
+          "Right": Offset(shape.end.dx, shape.end.dy),
+        };
         break;
       case ShapeType.circle:
         shape.textPositions = {"Center": Offset(cx, cy)};
@@ -1036,14 +1386,14 @@ class DrawingController extends ChangeNotifier {
       case ShapeType.warp:
         final rect = Rect.fromPoints(shape.start, shape.end);
         shape.pathPoints = [
-          rect.topLeft,      // 0
-          Offset((rect.left + rect.right) / 2, rect.top),    // 1: TC
-          rect.topRight,     // 2
-          Offset(rect.right, (rect.top + rect.bottom) / 2),  // 3: RC
-          rect.bottomRight,  // 4
+          rect.topLeft, // 0
+          Offset((rect.left + rect.right) / 2, rect.top), // 1: TC
+          rect.topRight, // 2
+          Offset(rect.right, (rect.top + rect.bottom) / 2), // 3: RC
+          rect.bottomRight, // 4
           Offset((rect.left + rect.right) / 2, rect.bottom), // 5: BC
-          rect.bottomLeft,   // 6
-          Offset(rect.left, (rect.top + rect.bottom) / 2),   // 7: LC
+          rect.bottomLeft, // 6
+          Offset(rect.left, (rect.top + rect.bottom) / 2), // 7: LC
         ];
         shape.textPositions = {"Center": Offset(cx, cy)};
         break;
@@ -1054,23 +1404,84 @@ class DrawingController extends ChangeNotifier {
 
   // ════════════════ EXPORT ════════════════
 
-  /// Exports the canvas as a PNG byte array.
+  /// Exports what is currently visible in the canvas widget as PNG bytes.
   ///
-  /// [canvasKey] must be the key of a [RepaintBoundary] wrapping the canvas.
-  /// Returns null if the rendering context is unavailable.
-  Future<Uint8List?> exportAsPNG(GlobalKey canvasKey, {int pixelRatio = 1}) async {
+  /// [canvasKey] must be the key passed to [DrawingCanvas]. The current pan
+  /// and zoom are preserved; the grid and selection chrome are not drawn.
+  /// Returns null if the canvas has not been laid out.
+  ///
+  /// See also [exportContentAsPNG], which needs no widget and crops to the
+  /// drawing.
+  Future<Uint8List?> exportAsPNG(GlobalKey canvasKey, {double pixelRatio = 1}) async {
     final context = canvasKey.currentContext;
     if (context == null) return null;
     final boundary = context.findRenderObject() as RenderRepaintBoundary;
     final size = boundary.size;
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), Paint()..color = Colors.white);
-    DrawingPainter.fromController(this, showGrid: false).paint(canvas, size);
+    final canvas = Canvas(recorder)..scale(pixelRatio);
+    canvas.drawRect(Offset.zero & size, Paint()..color = _theme.backgroundColor);
+    DrawingPainter.fromController(this, showGrid: false, showChrome: false).paint(canvas, size);
     final picture = recorder.endRecording();
-    final image = await picture.toImage((size.width * pixelRatio).toInt(), (size.height * pixelRatio).toInt());
+    final image = await picture.toImage((size.width * pixelRatio).ceil(), (size.height * pixelRatio).ceil());
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
     return byteData?.buffer.asUint8List();
+  }
+
+  /// Renders all shapes to PNG bytes, cropped to the drawing's content plus
+  /// [padding]. Works headlessly — no [DrawingCanvas] or [GlobalKey] needed,
+  /// so it can run in a background save or a unit test.
+  ///
+  /// Set [transparent] to omit the theme background. Returns null when the
+  /// canvas is empty.
+  Future<Uint8List?> exportContentAsPNG({double pixelRatio = 2, double padding = 24, bool transparent = false}) async {
+    final content = SvgExporter.contentBounds(_shapes);
+    if (content == null) return null;
+    final area = content.inflate(padding);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(pixelRatio)
+      ..translate(-area.left, -area.top);
+    if (!transparent) canvas.drawRect(area, Paint()..color = _theme.backgroundColor);
+    DrawingPainter(
+      _shapes,
+      null,
+      null,
+      false,
+      _currentShape,
+      _strokeColor,
+      _strokeWidth,
+      _drawMode,
+      Tool.select,
+      null,
+      null,
+      null,
+      showGrid: false,
+      showChrome: false,
+      paintBackground: false,
+      theme: _theme,
+      formatLength: config.formatLength,
+    ).paint(canvas, area.size);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage((area.width * pixelRatio).ceil(), (area.height * pixelRatio).ceil());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return byteData?.buffer.asUint8List();
+  }
+
+  /// Exports the drawing as a standalone, resolution-independent SVG
+  /// document, cropped to the content plus [padding].
+  ///
+  /// The SVG opens in any browser and in vector tools like Inkscape,
+  /// Illustrator or Figma.
+  String toSvg({double padding = 16, bool includeBackground = true}) {
+    return SvgExporter.export(
+      _shapes,
+      padding: padding,
+      backgroundColor: includeBackground ? _theme.backgroundColor : null,
+      formatLength: config.formatLength,
+      fontFamily: _theme.fontFamily,
+    );
   }
 
   /// Serializes all shapes to a JSON string.
@@ -1078,18 +1489,32 @@ class DrawingController extends ChangeNotifier {
     return json.encode(_shapes.map((s) => s.toJson()).toList());
   }
 
-  /// Loads shapes from a JSON string.
-  void loadFromJson(String jsonString) {
-    saveStateForUndo();
-    final list = json.decode(jsonString) as List;
-    _shapes..clear()..addAll(list.map((m) => DrawnShape.fromJson(m as Map<String, dynamic>)));
+  /// Loads shapes from a JSON string produced by [toJson].
+  ///
+  /// The load is undoable unless [clearHistory] is true. Throws a
+  /// [FormatException] if [jsonString] is not a valid drawing.
+  void loadFromJson(String jsonString, {bool clearHistory = false}) {
+    final decoded = json.decode(jsonString);
+    final list = decoded is Map ? decoded['shapes'] : decoded;
+    if (list is! List) throw const FormatException('Expected a JSON list of shapes');
+    final loaded = list.map((m) => DrawnShape.fromJson(Map<String, dynamic>.from(m as Map))).toList();
+    if (clearHistory) {
+      _undoStack.clear();
+      _redoStack.clear();
+    } else {
+      saveStateForUndo();
+    }
+    _shapes
+      ..clear()
+      ..addAll(loaded);
     _selectedShape = null;
+    onSelectionChanged?.call(null);
     _notify();
   }
 
   /// Zoom controls.
-  void zoomIn() => canvasScale = _canvasScale + 0.1;
-  void zoomOut() => canvasScale = _canvasScale - 0.1;
+  void zoomIn() => zoomTo(_canvasScale * 1.2);
+  void zoomOut() => zoomTo(_canvasScale / 1.2);
   void resetView() {
     _canvasScale = 1.0;
     _canvasOffset = Offset.zero;
@@ -1165,18 +1590,15 @@ class DrawingController extends ChangeNotifier {
 
     final mb = movingShape.bounds;
     final mEdges = [
-      mb.left, mb.center.dx, mb.right,  // x-axis: left, center, right
-      mb.top, mb.center.dy, mb.bottom,  // y-axis: top, center, bottom
+      mb.left, mb.center.dx, mb.right, // x-axis: left, center, right
+      mb.top, mb.center.dy, mb.bottom, // y-axis: top, center, bottom
     ];
 
     for (final shape in _shapes) {
       if (shape == movingShape) continue;
 
       final sb = shape.bounds;
-      final sEdges = [
-        sb.left, sb.center.dx, sb.right,
-        sb.top, sb.center.dy, sb.bottom,
-      ];
+      final sEdges = [sb.left, sb.center.dx, sb.right, sb.top, sb.center.dy, sb.bottom];
 
       // Check vertical alignment (x-axis matches -> draw vertical line)
       for (int i = 0; i < 3; i++) {

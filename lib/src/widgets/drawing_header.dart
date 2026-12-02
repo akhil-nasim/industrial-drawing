@@ -48,13 +48,14 @@ class DrawingHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1.5),
                   boxShadow: [
-                    BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4))
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4)),
                   ],
                 ),
                 child: Row(
                   children: [
                     // Leading
-                    if (leading != null) leading!
+                    if (leading != null)
+                      leading!
                     else if (Navigator.canPop(context)) ...[
                       IconButton(
                         icon: const Icon(Icons.arrow_back_ios_new, size: 18),
@@ -71,12 +72,14 @@ class DrawingHeader extends StatelessWidget {
                     Expanded(
                       child: Text(
                         title,
-                        style: titleStyle ?? const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          letterSpacing: 0.5,
-                        ),
+                        style:
+                            titleStyle ??
+                            const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              letterSpacing: 0.5,
+                            ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -109,15 +112,18 @@ class DrawingHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
 
-                    if (onSave != null)
-                      _headerBtn(icon: Icons.save_alt_rounded, onTap: onSave, tooltip: "Save"),
-                    if (onShare != null)
-                      _headerBtn(icon: Icons.ios_share_rounded, onTap: onShare, tooltip: "Share"),
+                    if (onSave != null) _headerBtn(icon: Icons.save_alt_rounded, onTap: onSave, tooltip: "Save"),
+                    if (onShare != null) _headerBtn(icon: Icons.ios_share_rounded, onTap: onShare, tooltip: "Share"),
 
                     ...?extraActions,
 
                     if (onClear != null)
-                      _headerBtn(icon: Icons.delete_outline_rounded, onTap: onClear, tooltip: "Clear All", destructive: true),
+                      _headerBtn(
+                        icon: Icons.delete_outline_rounded,
+                        onTap: onClear,
+                        tooltip: "Clear All",
+                        destructive: true,
+                      ),
                   ],
                 ),
               ),
@@ -130,7 +136,7 @@ class DrawingHeader extends StatelessWidget {
 
   Widget _headerBtn({required IconData icon, VoidCallback? onTap, String? tooltip, bool destructive = false}) {
     final enabled = onTap != null;
-    final color = destructive 
+    final color = destructive
         ? (enabled ? const Color(0xFFFF4D4D) : const Color(0xFFFF4D4D).withValues(alpha: 0.3))
         : (enabled ? Colors.white : Colors.white.withValues(alpha: 0.3));
 

@@ -25,17 +25,7 @@ enum DrawMode { stroke, fill }
 enum Tool { draw, measure, select, pan, eraser, magnet }
 
 /// Resize handles on a selected shape's bounding box.
-enum ResizeHandle {
-  none,
-  topLeft,
-  topRight,
-  bottomRight,
-  bottomLeft,
-  topCenter,
-  rightCenter,
-  bottomCenter,
-  leftCenter,
-}
+enum ResizeHandle { none, topLeft, topRight, bottomRight, bottomLeft, topCenter, rightCenter, bottomCenter, leftCenter }
 
 /// Interaction modes when a shape is selected.
 enum InteractionMode { smart, move, resize, warp }

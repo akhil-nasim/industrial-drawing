@@ -5,10 +5,7 @@ import '../models/drawn_shape.dart';
 /// Snap logic for aligning shapes to each other and grids.
 class SnapHelper {
   static Offset snapToGrid(Offset point, double gridSize) {
-    return Offset(
-      (point.dx / gridSize).round() * gridSize,
-      (point.dy / gridSize).round() * gridSize,
-    );
+    return Offset((point.dx / gridSize).round() * gridSize, (point.dy / gridSize).round() * gridSize);
   }
 
   static Offset? getSnapPoint(
@@ -45,9 +42,14 @@ class SnapHelper {
       final tb = max(shape.start.dy, shape.end.dy);
 
       final targetSnapPoints = [
-        Offset(tl, tt), Offset(tr, tt), Offset(tl, tb), Offset(tr, tb),
-        Offset((tl + tr) / 2, tt), Offset((tl + tr) / 2, tb),
-        Offset(tl, (tt + tb) / 2), Offset(tr, (tt + tb) / 2),
+        Offset(tl, tt),
+        Offset(tr, tt),
+        Offset(tl, tb),
+        Offset(tr, tb),
+        Offset((tl + tr) / 2, tt),
+        Offset((tl + tr) / 2, tb),
+        Offset(tl, (tt + tb) / 2),
+        Offset(tr, (tt + tb) / 2),
       ];
 
       for (final mPoint in movingSnapPoints) {

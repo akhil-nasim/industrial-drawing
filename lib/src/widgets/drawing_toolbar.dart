@@ -9,11 +9,7 @@ class DrawingToolbar extends StatelessWidget {
   final DrawingController controller;
   final void Function(Tool tool)? onToolSelected;
 
-  const DrawingToolbar({
-    super.key,
-    required this.controller,
-    this.onToolSelected,
-  });
+  const DrawingToolbar({super.key, required this.controller, this.onToolSelected});
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +29,7 @@ class DrawingToolbar extends StatelessWidget {
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1.5),
                   boxShadow: [
-                    BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 8))
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 8)),
                   ],
                 ),
                 child: SingleChildScrollView(
@@ -50,7 +46,7 @@ class DrawingToolbar extends StatelessWidget {
                       _toolBtn(Tool.eraser, Icons.auto_fix_normal, "Eraser"),
                       _toolBtn(Tool.magnet, Icons.attractions_rounded, "Magnet"),
                       _divider(),
-                      
+
                       _sectionLabel("BASIC"),
                       const SizedBox(width: 8),
                       _shapeBtn(ShapeType.freehand, Icons.draw_rounded, "Draw"),
@@ -63,9 +59,9 @@ class DrawingToolbar extends StatelessWidget {
                       _shapeBtn(ShapeType.polygon, Icons.hexagon_outlined, "Poly"),
                       _shapeBtn(ShapeType.dimension, Icons.space_bar_rounded, "Dim"),
                       _shapeBtn(ShapeType.text, Icons.text_fields_rounded, "Text"),
-                      
+
                       _divider(),
-                      
+
                       _sectionLabel("INDUSTRIAL"),
                       const SizedBox(width: 8),
                       _shapeBtn(ShapeType.lShape, Icons.turn_right_rounded, "L-Shape"),
@@ -91,13 +87,13 @@ class DrawingToolbar extends StatelessWidget {
       child: RotatedBox(
         quarterTurns: 3,
         child: Text(
-          text, 
+          text,
           style: TextStyle(
-            fontSize: 8, 
-            fontWeight: FontWeight.w800, 
-            color: Colors.white.withValues(alpha: 0.4), 
-            letterSpacing: 2.0
-          )
+            fontSize: 8,
+            fontWeight: FontWeight.w800,
+            color: Colors.white.withValues(alpha: 0.4),
+            letterSpacing: 2.0,
+          ),
         ),
       ),
     );
@@ -105,10 +101,10 @@ class DrawingToolbar extends StatelessWidget {
 
   Widget _divider() {
     return Container(
-      height: 36, 
-      width: 1.5, 
-      color: Colors.white.withValues(alpha: 0.15), 
-      margin: const EdgeInsets.symmetric(horizontal: 14)
+      height: 36,
+      width: 1.5,
+      color: Colors.white.withValues(alpha: 0.15),
+      margin: const EdgeInsets.symmetric(horizontal: 14),
     );
   }
 
@@ -122,7 +118,7 @@ class DrawingToolbar extends StatelessWidget {
       onTap: () {
         controller.currentTool = tool;
         onToolSelected?.call(tool);
-      }
+      },
     );
   }
 
@@ -136,10 +132,10 @@ class DrawingToolbar extends StatelessWidget {
       onTap: () {
         controller.currentTool = Tool.draw;
         controller.currentShape = type;
-      }
+      },
     );
   }
-  
+
   Widget _animBtn({
     required bool isActive,
     required IconData icon,
@@ -158,13 +154,10 @@ class DrawingToolbar extends StatelessWidget {
             decoration: BoxDecoration(
               color: isActive ? activeColor.withValues(alpha: 0.2) : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isActive ? activeColor.withValues(alpha: 0.6) : Colors.transparent,
-                width: 1.5
-              ),
-              boxShadow: isActive ? [
-                BoxShadow(color: activeColor.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 2))
-              ] : [],
+              border: Border.all(color: isActive ? activeColor.withValues(alpha: 0.6) : Colors.transparent, width: 1.5),
+              boxShadow: isActive
+                  ? [BoxShadow(color: activeColor.withValues(alpha: 0.25), blurRadius: 10, offset: const Offset(0, 2))]
+                  : [],
             ),
             child: Material(
               color: Colors.transparent,
@@ -175,24 +168,25 @@ class DrawingToolbar extends StatelessWidget {
                 highlightColor: activeColor.withValues(alpha: 0.1),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Icon(
-                    icon, 
-                    size: 22, 
-                    color: isActive ? activeColor : Colors.white.withValues(alpha: 0.7)
-                  ),
+                  child: Icon(icon, size: 22, color: isActive ? activeColor : Colors.white.withValues(alpha: 0.7)),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 6),
-          AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 200),
-            style: TextStyle(
-              fontSize: 10, 
-              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500, 
-              color: isActive ? activeColor : Colors.white.withValues(alpha: 0.5)
+          // Merge with the inherited style so the app's font family is kept.
+          Builder(
+            builder: (context) => AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 200),
+              style: DefaultTextStyle.of(context).style.merge(
+                TextStyle(
+                  fontSize: 10,
+                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                  color: isActive ? activeColor : Colors.white.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Text(label),
             ),
-            child: Text(label),
           ),
         ],
       ),

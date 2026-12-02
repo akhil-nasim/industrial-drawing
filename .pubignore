@@ -17,3 +17,7 @@ build/
 .idea/
 .vscode/
 
+
+# Marketing assets and media tooling (not part of the package)
+marketing/
+tool/

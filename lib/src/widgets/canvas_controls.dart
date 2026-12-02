@@ -2,10 +2,14 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../controllers/drawing_controller.dart';
 
-/// Floating canvas controls for zoom, view reset, grid toggle, and snapping.
+/// Floating canvas controls for zoom, zoom-to-fit, view reset, grid toggle,
+/// grid snapping and shape snapping.
 /// Uses a modern premium glassmorphism design.
 class CanvasControls extends StatelessWidget {
+  /// The controller these controls drive.
   final DrawingController controller;
+
+  /// Creates the floating canvas controls.
   const CanvasControls({super.key, required this.controller});
 
   @override
@@ -24,7 +28,7 @@ class CanvasControls extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Colors.white.withValues(alpha: 0.15), width: 1.5),
                 boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4))
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4)),
                 ],
               ),
               child: Column(
@@ -36,21 +40,24 @@ class CanvasControls extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.1), 
-                      borderRadius: BorderRadius.circular(8)
+                      color: Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      "${(controller.canvasScale * 100).toInt()}%", 
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white)
+                      "${(controller.canvasScale * 100).toInt()}%",
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
                     ),
                   ),
                   const SizedBox(height: 6),
                   _btn(icon: Icons.remove_rounded, onTap: controller.zoomOut, tooltip: "Zoom Out"),
                   Container(
-                    height: 1, width: 24, 
-                    color: Colors.white.withValues(alpha: 0.15), 
-                    margin: const EdgeInsets.symmetric(vertical: 10)
+                    height: 1,
+                    width: 24,
+                    color: Colors.white.withValues(alpha: 0.15),
+                    margin: const EdgeInsets.symmetric(vertical: 10),
                   ),
+                  _btn(icon: Icons.fit_screen_rounded, onTap: controller.zoomToFit, tooltip: "Zoom to Fit"),
+                  const SizedBox(height: 4),
                   _btn(icon: Icons.center_focus_strong_rounded, onTap: controller.resetView, tooltip: "Reset View"),
                   const SizedBox(height: 4),
                   _btn(
@@ -66,6 +73,14 @@ class CanvasControls extends StatelessWidget {
                     onTap: () => controller.showGrid = !controller.showGrid,
                     isActive: controller.showGrid,
                     tooltip: "Toggle Grid",
+                  ),
+                  const SizedBox(height: 4),
+                  _btn(
+                    icon: Icons.grid_4x4_rounded,
+                    onTap: () => controller.snapToGrid = !controller.snapToGrid,
+                    isActive: controller.snapToGrid,
+                    tooltip: "Snap to Grid",
+                    activeColor: const Color(0xFF8B5CF6),
                   ),
                   const SizedBox(height: 4),
                   _btn(
@@ -85,9 +100,9 @@ class CanvasControls extends StatelessWidget {
   }
 
   Widget _btn({
-    required IconData icon, 
-    required VoidCallback onTap, 
-    bool isActive = false, 
+    required IconData icon,
+    required VoidCallback onTap,
+    bool isActive = false,
     String? tooltip,
     Color activeColor = const Color(0xFF3B82F6),
   }) {
@@ -101,15 +116,13 @@ class CanvasControls extends StatelessWidget {
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(10),
-            decoration: isActive ? BoxDecoration(
-              border: Border.all(color: activeColor.withValues(alpha: 0.5)),
-              borderRadius: BorderRadius.circular(12),
-            ) : null,
-            child: Icon(
-              icon, 
-              size: 20, 
-              color: isActive ? activeColor : Colors.white.withValues(alpha: 0.7)
-            ),
+            decoration: isActive
+                ? BoxDecoration(
+                    border: Border.all(color: activeColor.withValues(alpha: 0.5)),
+                    borderRadius: BorderRadius.circular(12),
+                  )
+                : null,
+            child: Icon(icon, size: 20, color: isActive ? activeColor : Colors.white.withValues(alpha: 0.7)),
           ),
         ),
       ),
