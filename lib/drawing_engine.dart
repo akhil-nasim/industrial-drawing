@@ -3,29 +3,32 @@
 /// A modular, CustomPainter-based drawing engine for Flutter.
 ///
 /// ## Features
-/// - 14 shape types (freehand, line, arrow, rectangle, circle, triangle,
-///   star, polygon, dimension, text, L/T/U/box shapes)
-/// - Select, move, resize, rotate, duplicate, flip, delete shapes
-/// - Eraser tool with configurable radius
-/// - Measurement tool with distance readout
-/// - Shape recognition from freehand strokes
-/// - Smart snapping to other shapes
-/// - Bounded undo/redo with configurable max depth
-/// - JSON serialization/deserialization
-/// - PNG export with configurable pixel ratio
-/// - Fully customizable: no dependency on flutter_colorpicker or
-///   any specific dialog/UI library
+/// - 16 shape types (freehand, line, arrow, rectangle, circle, triangle,
+///   star, polygon, dimension, text, L/T/U/box profiles, rake, warp)
+/// - Select, move, resize, rotate, duplicate, flip, lock, copy/paste shapes
+/// - Real-world units for measurements and dimension labels
+/// - SVG export, headless PNG export and JSON serialization
+/// - Light, dark and blueprint themes ([DrawingTheme])
+/// - Pinch/wheel zoom, pan, zoom-to-fit and viewer (read-only) mode
+/// - Grid snapping, shape snapping and alignment guides
+/// - Keyboard shortcuts for desktop and web
+/// - Bounded undo/redo
+/// - Zero dependencies beyond the Flutter SDK
 ///
 /// ## Quick Start
 /// ```dart
-/// import 'package:industrial_drawing_flutter/drawing_engine.dart';
+/// import 'package:industrial_drawing_flutter/industrial_drawing_flutter.dart';
 ///
 /// final controller = DrawingController(
-///   config: DrawingConfig(maxUndoSteps: 100),
+///   theme: DrawingTheme.blueprint,
+///   config: DrawingConfig(pixelsPerUnit: 2, unitLabel: 'mm'),
 /// );
 ///
 /// // In your widget tree:
 /// DrawingCanvas(controller: controller, canvasKey: GlobalKey())
+///
+/// // Export
+/// final svg = controller.toSvg();
 /// ```
 library;
 

@@ -1,119 +1,246 @@
-# Industrial Drawing Flutter 🎨
+# Industrial Drawing for Flutter
 
 [![Pub Version](https://img.shields.io/pub/v/industrial_drawing_flutter?style=for-the-badge)](https://pub.dev/packages/industrial_drawing_flutter)
+[![Pub Points](https://img.shields.io/pub/points/industrial_drawing_flutter?style=for-the-badge)](https://pub.dev/packages/industrial_drawing_flutter/score)
 [![License](https://img.shields.io/github/license/akhilnasim1123/industrial-drawing?style=for-the-badge)](LICENSE)
-[![Flutter SDK](https://img.shields.io/badge/Flutter-%5E3.10.0-blue?style=for-the-badge&logo=flutter)](https://flutter.dev)
+[![Platforms](https://img.shields.io/badge/platforms-android%20%7C%20ios%20%7C%20web%20%7C%20desktop-blue?style=for-the-badge&logo=flutter)](https://flutter.dev)
 
-A high-performance, production-ready vector drawing engine for Flutter. Designed for industrial applications, engineering tools, and creative whiteboards. Built with a modular architecture that separates the rendering engine from the UI.
-
----
-
-## 📸 Showcase
+A **zero-dependency**, CAD-style vector drawing engine for Flutter. Build
+engineering sketchers, site-survey tools, whiteboards and annotation apps with
+precision tools, real-world units, SVG export and blueprint themes — all
+rendered with a single `CustomPainter`.
 
 <p align="center">
-  <img src="screenshots/screenshot1.jpg" width="45%" alt="Drawing Canvas Grid View" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="screenshots/screenshot2.jpg" width="45%" alt="Selection & Properties Panel" />
+  <img src="screenshots/demo.gif" width="720" alt="Animated demo: drawing a bracket plate, switching themes and zooming" />
+</p>
+
+<p align="center">
+  <img src="screenshots/app_tablet.png" width="720" alt="Example app on a tablet with the blueprint theme" />
 </p>
 
 ---
 
 ## ✨ Features
 
-- 🛠 **Precision Tools**: Line, Rectangle, Circle, Triangle, and Freehand drawing.
-- 📏 **Measurement Mode**: Built-in distance and dimension calculation.
-- 🔄 **State Management**: Robust Undo/Redo stack with historical state snapshots.
-- 📱 **Hardware Accelerated**: Optimized `CustomPainter` rendering with `RepaintBoundary` support.
-- 💾 **Persistence**: Native support for exporting to **PNG** and serializing to **JSON** for cloud storage.
-- 🔍 **Infinite Canvas**: Support for smooth Pan and Zoom (Scale) interactions.
-- 📐 **Shape Snapping**: Intelligent alignment and snapping for technical accuracy.
+| | |
+| :-- | :-- |
+| 🧰 **16 shape types** | Freehand, line, arrow, rectangle, circle, triangle, star, polygon, dimension, text, L / T / U / box profiles, rake, warp |
+| 📐 **Real-world units** | `pixelsPerUnit` + `unitLabel` drive the measure tool and dimension labels (`25.0 mm`, `3.2 in`…) |
+| 🖨 **SVG & PNG export** | `toSvg()` for vector output; `exportContentAsPNG()` renders headlessly, cropped to the drawing |
+| 🎨 **Themes** | `DrawingTheme.light`, `.dark`, `.blueprint` — or your own colors and font |
+| 🔍 **Infinite canvas** | Pinch-zoom, two-finger pan, mouse-wheel zoom, `zoomToFit()`; input stays accurate at any scale |
+| 🧲 **Snapping** | Snap to grid, snap to other shapes, magnetic alignment guides |
+| ⌨️ **Keyboard shortcuts** | Undo/redo, copy/cut/paste, duplicate, delete, arrow-key nudge, tool hotkeys |
+| ✍️ **Shape recognition** | Hold at the end of a freehand stroke to turn it into a clean shape |
+| 🔒 **Editing** | Move, resize, rotate, flip, warp, lock, layer order, magnet sculpting |
+| 👀 **Viewer mode** | `readOnly: true` turns the canvas into a pan/zoom preview |
+| ↩️ **Undo / redo** | Bounded history; each gesture is exactly one step |
+| 💾 **JSON** | Serialize and restore drawings for storage or sync |
+| 📦 **Zero dependencies** | Only the Flutter SDK |
+
+<p align="center">
+  <img src="screenshots/themes.png" width="820" alt="The same drawing in light, dark and blueprint themes" />
+</p>
+
+---
+
+## 🚀 Getting started
+
+```bash
+flutter pub add industrial_drawing_flutter
+```
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:industrial_drawing_flutter/industrial_drawing_flutter.dart';
+
+class SketchPage extends StatefulWidget {
+  const SketchPage({super.key});
+  @override
+  State<SketchPage> createState() => _SketchPageState();
+}
+
+class _SketchPageState extends State<SketchPage> {
+  final canvasKey = GlobalKey();
+  final controller = DrawingController(
+    theme: DrawingTheme.blueprint,
+    config: const DrawingConfig(pixelsPerUnit: 2, unitLabel: 'mm'),
+  );
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Stack(children: [
+        DrawingCanvas(controller: controller, canvasKey: canvasKey),
+        Positioned(left: 0, right: 0, bottom: 0, child: DrawingToolbar(controller: controller)),
+        Positioned(right: 16, top: 80, child: PropertyPanel(controller: controller)),
+        Positioned(left: 16, top: 80, child: CanvasControls(controller: controller)),
+      ]),
+    );
+  }
+}
+```
+
+The ready-made `DrawingToolbar`, `PropertyPanel`, `CanvasControls` and
+`DrawingHeader` widgets are optional — the engine is headless, so you can build
+your own UI around `DrawingController`.
+
+---
+
+## 🔧 Recipes
+
+### Pick a tool from code
+
+```dart
+controller.currentTool = Tool.draw;
+controller.currentShape = ShapeType.dimension;
+controller.strokeColor = Colors.amber;
+controller.strokeWidth = 3;
+```
+
+### Export
+
+```dart
+final String svg = controller.toSvg();                       // vector, cropped to content
+final Uint8List? png = await controller.exportContentAsPNG(  // no widget needed
+  pixelRatio: 3,
+  transparent: true,
+);
+final Uint8List? screen = await controller.exportAsPNG(canvasKey, pixelRatio: 2); // current view
+```
+
+### Save & restore
+
+```dart
+final json = controller.toJson();
+controller.loadFromJson(json, clearHistory: true);
+```
+
+### Add shapes programmatically
+
+```dart
+controller.addShape(DrawnShape(
+  const Offset(0, 0), const Offset(200, 0), ShapeType.dimension,
+  color: Colors.black, strokeWidth: 1.5,
+));
+controller.zoomToFit();
+```
+
+### Real-world units
+
+```dart
+DrawingConfig(pixelsPerUnit: 4, unitLabel: 'mm', unitDecimals: 1); // 4 px = 1 mm
+controller.measurementValue;     // "25.0 mm"
+controller.measurementDistance;  // 25.0
+```
+
+### Themes
+
+```dart
+controller.theme = DrawingTheme.dark;
+controller.theme = DrawingTheme.blueprint.copyWith(
+  selectionColor: Colors.orange,
+  fontFamily: 'RobotoMono',
+);
+```
+
+### Viewer mode
+
+```dart
+final viewer = DrawingController(readOnly: true)..loadFromJson(json);
+```
+
+### Overlays that follow the drawing
+
+Shape coordinates are in drawing space. Use `worldToScreen` to place a widget
+above a shape regardless of pan and zoom:
+
+```dart
+final p = controller.worldToScreen(shape.center);
+Positioned(left: p.dx, top: p.dy, child: const Icon(Icons.push_pin));
+```
+
+### Callbacks
+
+```dart
+controller.onTextInputRequested = (pos) => showMyTextDialog(pos);
+controller.onSelectionChanged = (shape) => debugPrint('selected: $shape');
+controller.onShapeAdded = (shape) => autosave();
+```
+
+---
+
+## ⌨️ Keyboard shortcuts
+
+Enabled by default on `DrawingCanvas` (`enableKeyboardShortcuts: false` to opt out).
+`DrawingCanvas.shortcutsHelp` gives you the list for a help dialog.
+
+| Keys | Action |
+| :-- | :-- |
+| `Ctrl/⌘ Z`, `Ctrl/⌘ ⇧ Z` / `Ctrl Y` | Undo / redo |
+| `Ctrl/⌘ C` · `X` · `V` · `D` | Copy · cut · paste · duplicate |
+| `Delete` / `Backspace` | Delete selection |
+| Arrow keys (`⇧` for ×10) | Nudge selection |
+| `[` / `]` (`⇧` for back/front) | Layer order |
+| `+` `-` `0` `1` | Zoom in, out, reset, fit |
+| `V` `H` `P` `L` `A` `R` `O` `T` `D` `M` `E` | Select, pan, pen, line, arrow, rect, circle, text, dimension, measure, eraser |
+| `G` / `S` | Toggle grid / snap to grid |
+| `Esc` | Cancel / deselect |
+
+---
+
+## 📖 API overview
+
+| `DrawingController` | |
+| :-- | :-- |
+| `shapes` / `drawnShapes` | Read-only / mutable shape list |
+| `addShape`, `removeShape`, `clearAll` | Shape CRUD |
+| `undo`, `redo`, `canUndo`, `canRedo`, `clearHistory` | History |
+| `copySelected`, `cutSelected`, `paste`, `duplicateSelectedShape` | Clipboard |
+| `nudgeSelected`, `rotateSelectedShape`, `flipHorizontal`, `flipVertical` | Transform |
+| `bringToFront`, `sendToBack`, `layerUp`, `layerDown`, `toggleLockSelected` | Arrange |
+| `zoomTo`, `zoomIn`, `zoomOut`, `zoomToFit`, `resetView` | Viewport |
+| `screenToWorld`, `worldToScreen`, `shapeAt` | Coordinates & hit-testing |
+| `toSvg`, `exportContentAsPNG`, `exportAsPNG`, `toJson`, `loadFromJson` | Import / export |
+| `theme`, `readOnly`, `snapToGrid`, `showGrid` | Modes |
+
+`DrawingConfig` tunes limits and behaviour: `maxUndoSteps`, `minScale`,
+`maxScale`, `gridSize`, `snapThreshold`, `eraserRadius`, `magnetRadius`,
+`pixelsPerUnit`, `unitLabel`, `unitDecimals`, `nudgeDistance`, and more.
 
 ---
 
 ## 🏗 Architecture
 
-This package follows a **Senior Package Maintainer** architecture to ensure 130+ pub points and maximum reusability:
-
 ```text
 lib/
-├── drawing_engine.dart         # Public API (Barrel file)
+├── industrial_drawing_flutter.dart   # Public entry point
 └── src/
-    ├── controllers/            # DrawingController (Business Logic)
-    ├── models/                 # Immutable Data Models (DrawnShape)
-    ├── painters/               # Pure CustomPainter Logic
-    └── widgets/                # DrawingCanvas (Presentation Layer)
+    ├── controllers/   DrawingController — all state & gesture logic (headless, testable)
+    ├── models/        DrawnShape, DrawingTheme, enums
+    ├── helpers/       ShapeGeometry, snapping, shape recognition
+    ├── export/        SvgExporter
+    ├── painters/      DrawingPainter — a single CustomPainter
+    └── widgets/       DrawingCanvas + optional toolbar, panels and controls
 ```
 
----
-
-## 🚀 Getting Started
-
-### 1. Installation
-
-Add this to your `pubspec.yaml`:
-
-```yaml
-dependencies:
-  industrial_drawing_flutter:
-    path: ./ # Or latest version from pub.dev
-```
-
-### 2. Basic Usage
-
-```dart
-import 'package:industrial_drawing_flutter/drawing_engine.dart';
-
-// 1. Initialize the Controller
-final controller = DrawingController();
-
-// 2. Add the Canvas to your UI
-DrawingCanvas(
-  controller: controller,
-  showGrid: true,
-)
-
-// 3. Control drawing programmatically
-controller.currentTool = DrawingTool.draw;
-controller.currentShapeType = ShapeType.rectangle;
-controller.undo();
-```
-
----
-
-## 🔧 Controller API
-
-The `DrawingController` is the brain of your application:
-
-| Method / Property | Description |
-| :--- | :--- |
-| `shapes` | Returns an unmodifiable list of all drawn elements. |
-| `addShape(DrawnShape)` | Manually add a shape to the canvas. |
-| `undo() / redo()` | Navigate through the action history. |
-| `saveToFile(path)` | Serialize the current canvas state into a JSON file. |
-| `currentTool` | Toggle between `draw`, `select`, `pan`, and `measure`. |
-
----
-
-## 🛠 Design Decisions (Senior Reviewer Focus)
-
-- **Headless Logic**: All drawing calculations are performed in the `DrawingController`, allowing you to write unit tests without needing a UI.
-- **Lazy Repainting**: The `DrawingPainter` only repaints when necessary to preserve battery and performance on mobile devices.
-- **Immutable Models**: `DrawnShape` objects are immutable clones during undo/redo to prevent side effects.
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+Screen and SVG output share one geometry source (`ShapeGeometry`), so what you
+export is exactly what you see.
 
 ---
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Issues and pull requests are welcome. Run `flutter analyze` and `flutter test`
+before submitting. Screenshots and social images are generated from the real
+widgets with `tool/make_media.sh`.
 
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+## 📄 License
+
+MIT — see [LICENSE](LICENSE).
